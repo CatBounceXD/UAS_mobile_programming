@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../models/discover_user_model.dart';
 
 class DiscoverProfileCard extends StatelessWidget {
@@ -14,7 +15,7 @@ class DiscoverProfileCard extends StatelessWidget {
   });
 
   Widget _buildPhotoArea(BuildContext context) {
-    final theme = Theme.of(context);
+    Theme.of(context);
     final url = profile.photoUrl;
 
     if (url != null && url.trim().isNotEmpty) {
@@ -23,7 +24,7 @@ class DiscoverProfileCard extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _buildPlaceholder(context),
+        errorBuilder: (_, _, _) => _buildPlaceholder(context),
       );
     }
 
@@ -86,7 +87,9 @@ class DiscoverProfileCard extends StatelessWidget {
               child: Stack(
                 children: [
                   ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(20),
+                    ),
                     child: _buildPhotoArea(context),
                   ),
                   if (profile.badges.isNotEmpty)
@@ -99,7 +102,10 @@ class DiscoverProfileCard extends StatelessWidget {
                         runSpacing: 6,
                         children: profile.badges.take(2).map((badge) {
                           return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(999),
@@ -154,7 +160,9 @@ class DiscoverProfileCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
                       profile.isLiked ? Icons.favorite : Icons.favorite_border,
-                      color: profile.isLiked ? Colors.pink : theme.colorScheme.onSurfaceVariant,
+                      color: profile.isLiked
+                          ? Colors.pink
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
