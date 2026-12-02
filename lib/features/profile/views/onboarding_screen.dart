@@ -28,8 +28,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   int _step = 0;
   bool _isSaving = false;
+
   String _interestedIn = 'Everyone';
+  String _datingGoals = 'Relationship';
   String _selectedPrompt = 'Two truths and a lie';
+
   final List<String> _selectedInterests = ['Coffee', 'Movies'];
   final List<String> _selectedQualities = ['Humor', 'Empathy'];
 
@@ -64,14 +67,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _finishOnboarding() async {
     setState(() => _isSaving = true);
+
     try {
       final base = widget.existingProfile;
+
       final updated = UserModel(
         uid: widget.uid,
         email: widget.email,
         name: base?.name ?? 'New User',
         gender: base?.gender ?? 'Female',
         interestedIn: _interestedIn,
+        datingGoals: _datingGoals,
         dob: base?.dob ?? DateTime(2003, 1, 1),
         photos: base?.photos ?? const [],
         isVerified: true,
@@ -98,9 +104,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 : _promptAnswerController.text.trim(),
           },
         ],
-        aboutYou: const {
+        aboutYou: {
           'Education': 'Undergraduate',
-          'Looking for': 'Relationship',
+          'Looking for': _datingGoals,
         },
         moreAboutYou: const {
           'Zodiac': 'Leo',
@@ -119,6 +125,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _nextStep(int totalSteps) {
     if (_step < totalSteps - 1) {
       setState(() => _step++);
+
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 250),
@@ -132,6 +139,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _prevStep() {
     if (_step > 0) {
       setState(() => _step--);
+
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 250),
@@ -146,8 +154,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _buildStepOne(),
       _buildStepTwo(),
       _buildStepThree(),
-      // _buildStepFour(),
     ];
+
     final totalSteps = steps.length;
 
     return Scaffold(
@@ -182,7 +190,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: ElevatedButton(
                 onPressed: _isSaving ? null : () => _nextStep(totalSteps),
                 child: Text(
-                  _step < totalSteps - 1 ? 'Lanjut' : 'Selesai & Masuk',
+                  _isSaving
+                      ? 'Menyimpan...'
+                      : _step < totalSteps - 1
+                      ? 'Lanjut'
+                      : 'Selesai & Masuk',
                 ),
               ),
             ),
@@ -201,6 +213,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
+
         DropdownButtonFormField<String>(
           initialValue: _interestedIn,
           decoration: const InputDecoration(
@@ -208,15 +221,57 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             border: OutlineInputBorder(),
           ),
           items: const [
-            DropdownMenuItem(value: 'Everyone', child: Text('Everyone')),
-            DropdownMenuItem(value: 'Female', child: Text('Female')),
-            DropdownMenuItem(value: 'Male', child: Text('Male')),
+            DropdownMenuItem(
+              value: 'Everyone',
+              child: Text('Everyone'),
+            ),
+            DropdownMenuItem(
+              value: 'Female',
+              child: Text('Female'),
+            ),
+            DropdownMenuItem(
+              value: 'Male',
+              child: Text('Male'),
+            ),
           ],
-          onChanged: (String? val) {
-            if (val != null) setState(() => _interestedIn = val);
+          onChanged: (String? value) {
+            if (value != null) {
+              setState(() => _interestedIn = value);
+            }
           },
         ),
+
         const SizedBox(height: 16),
+
+        DropdownButtonFormField<String>(
+          initialValue: _datingGoals,
+          decoration: const InputDecoration(
+            labelText: 'Tujuan Hubungan',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'Relationship',
+              child: Text('Relationship'),
+            ),
+            DropdownMenuItem(
+              value: 'Something casual',
+              child: Text('Something casual'),
+            ),
+            DropdownMenuItem(
+              value: 'Still figuring it out',
+              child: Text('Still figuring it out'),
+            ),
+          ],
+          onChanged: (String? value) {
+            if (value != null) {
+              setState(() => _datingGoals = value);
+            }
+          },
+        ),
+
+        const SizedBox(height: 16),
+
         TextFormField(
           controller: _occupationController,
           decoration: const InputDecoration(
@@ -237,10 +292,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 10),
+
         Wrap(
           spacing: 8,
           children: _availableInterests.map((String item) {
             final selected = _selectedInterests.contains(item);
+
             return FilterChip(
               label: Text(item),
               selected: selected,
@@ -257,16 +314,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             );
           }).toList(),
         ),
+
         const SizedBox(height: 20),
+
         const Text(
           'Kualitas yang Dicari (Maks. 3)',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 10),
+
         Wrap(
           spacing: 8,
           children: _availableQualities.map((String item) {
             final selected = _selectedQualities.contains(item);
+
             return FilterChip(
               label: Text(item),
               selected: selected,
@@ -296,6 +357,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 14),
+
         TextFormField(
           controller: _bioController,
           maxLines: 3,
@@ -304,7 +366,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             border: OutlineInputBorder(),
           ),
         ),
+
         const SizedBox(height: 16),
+
         DropdownButtonFormField<String>(
           initialValue: _selectedPrompt,
           decoration: const InputDecoration(
@@ -321,11 +385,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Text('My ideal Sunday'),
             ),
           ],
-          onChanged: (String? val) {
-            if (val != null) setState(() => _selectedPrompt = val);
+          onChanged: (String? value) {
+            if (value != null) {
+              setState(() => _selectedPrompt = value);
+            }
           },
         ),
+
         const SizedBox(height: 14),
+
         TextFormField(
           controller: _promptAnswerController,
           decoration: const InputDecoration(

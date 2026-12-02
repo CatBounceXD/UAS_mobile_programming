@@ -6,6 +6,7 @@ class UserModel {
   final String name;
   final String gender;
   final String interestedIn;
+  final String datingGoals;
   final DateTime dob;
   final List<String> photos;
   final bool isVerified;
@@ -30,6 +31,7 @@ class UserModel {
     required this.photos,
     this.email = '',
     this.interestedIn = 'Everyone',
+    this.datingGoals = 'Relationship',
     this.isVerified = false,
     this.onboardingCompleted = false,
     this.occupation = 'Student',
@@ -61,6 +63,7 @@ class UserModel {
     String? name,
     String? gender,
     String? interestedIn,
+    String? datingGoals,
     DateTime? dob,
     List<String>? photos,
     bool? isVerified,
@@ -83,6 +86,7 @@ class UserModel {
       name: name ?? this.name,
       gender: gender ?? this.gender,
       interestedIn: interestedIn ?? this.interestedIn,
+      datingGoals: datingGoals ?? this.datingGoals,
       dob: dob ?? this.dob,
       photos: photos ?? this.photos,
       isVerified: isVerified ?? this.isVerified,
@@ -108,6 +112,7 @@ class UserModel {
       name: json['name']?.toString() ?? 'User',
       gender: json['gender']?.toString() ?? 'Female',
       interestedIn: json['interestedIn']?.toString() ?? 'Everyone',
+      datingGoals: json['datingGoals']?.toString() ?? 'Relationship',
       dob: (json['dob'] as Timestamp?)?.toDate() ?? DateTime(2003, 1, 1),
       photos: List<String>.from(json['photos'] ?? const <String>[]),
       isVerified: json['isVerified'] as bool? ?? false,
@@ -137,6 +142,7 @@ class UserModel {
       'name': name,
       'gender': gender,
       'interestedIn': interestedIn,
+      'datingGoals': datingGoals,
       'dob': Timestamp.fromDate(dob),
       'photos': photos,
       'isVerified': isVerified,
