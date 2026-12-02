@@ -43,9 +43,6 @@ class AuthRepository {
   Future<UserCredential> register({
     required String email,
     required String password,
-    required String name,
-    required String gender,
-    required DateTime dob,
   }) async {
     final credential = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
@@ -56,10 +53,11 @@ class AuthRepository {
     final newUser = UserModel(
       uid: uid,
       email: email.trim(),
-      name: name.trim(),
-      gender: gender,
-      dob: dob,
+      name: '',
+      gender: '',
+      dob: DateTime(2000, 1, 1),
       photos: const [],
+      occupation: '',
       onboardingCompleted: false,
     );
 

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
-import 'package:uas/features/auth/views/login_register_screen.dart';
+import 'package:uas/features/auth/views/welcome_screen.dart';
 import 'package:uas/features/navigation/views/main_navigation_screen.dart';
 import 'package:uas/features/profile/views/onboarding_screen.dart';
 
@@ -24,7 +24,7 @@ class AuthGate extends ConsumerWidget {
       ),
       data: (user) {
         if (user == null) {
-          return const LoginRegisterScreen();
+          return const WelcomeScreen();
         }
 
         final profileState = ref.watch(currentUserProfileProvider);

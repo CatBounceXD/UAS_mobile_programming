@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/services/photo_helper.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
 import 'package:uas/features/profile/data/models/user_models.dart';
+import 'package:uas/features/profile/widgets/onboarding_stateful_steps.dart';
+import 'package:uas/features/profile/widgets/onboarding_stateless_steps.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   final String uid;
@@ -21,100 +25,182 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  static const int _totalSteps = 13;
+
   final _pageController = PageController();
-  final _bioController = TextEditingController();
-  final _occupationController = TextEditingController(text: 'Mahasiswa');
-  final _promptAnswerController = TextEditingController();
+  final _photoHelper = PhotoHelper();
 
   int _step = 0;
   bool _isSaving = false;
+  bool _isUploadingPhoto = false;
 
+  // State profil (nullable untuk bagian yang bisa di-skip)
+  String _name = '';
+  DateTime? _dob;
+  String _gender = 'Female';
+  bool _showGender = true;
   String _interestedIn = 'Everyone';
-  String _datingGoals = 'Relationship';
-  String _selectedPrompt = 'Two truths and a lie';
+  List<String> _lookingFor = [];
+  int? _heightCm;
+  int _wheelHeightCm = 165;
+  List<String> _interests = [];
+  String? _drinking;
+  String? _smoking;
+  String? _haveKids;
+  String? _kidsPlan;
+  String? _religion;
+  String? _politics;
+  List<Map<String, String>> _prompts = [];
+  List<String> _photos = [];
 
-  final List<String> _selectedInterests = ['Coffee', 'Movies'];
-  final List<String> _selectedQualities = ['Humor', 'Empathy'];
-
-  static const List<String> _availableInterests = [
-    'Coffee',
-    'Movies',
-    'Music',
-    'Travel',
-    'Gaming',
-    'Fitness',
-    'Foodie',
-    'Photography',
-  ];
-
-  static const List<String> _availableQualities = [
-    'Humor',
-    'Empathy',
-    'Ambition',
-    'Loyalty',
-    'Kindness',
-    'Openness',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingProfile;
+    if (existing != null) {
+      _name = existing.name;
+      if (existing.name.isNotEmpty) {
+        _dob = existing.dob;
+      }
+      if (existing.gender.isNotEmpty) {
+        _gender = existing.gender;
+      }
+      _interestedIn = existing.interestedIn;
+      _interests = List<String>.from(existing.interests);
+      _prompts = List<Map<String, String>>.from(existing.prompts);
+      _photos = List<String>.from(existing.photos);
+    }
+  }
 
   @override
   void dispose() {
     _pageController.dispose();
-    _bioController.dispose();
-    _occupationController.dispose();
-    _promptAnswerController.dispose();
     super.dispose();
+  }
+
+  void _goToNextStep() {
+    if (_step < _totalSteps - 1) {
+      setState(() => _step++);
+
+      _pageController.animateToPage(
+        _step,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  void _goToPrevStep() {
+    if (_step > 0) {
+      setState(() => _step--);
+
+      _pageController.animateToPage(
+        _step,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_photos.length >= 6 || _isUploadingPhoto) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_library_outlined,
+                  color: AppColors.primaryPink,
+                ),
+                title: const Text('Pilih dari Galeri'),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.camera_alt_outlined,
+                  color: AppColors.primaryPink,
+                ),
+                title: const Text('Ambil Foto Kamera'),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (source == null) return;
+
+    setState(() => _isUploadingPhoto = true);
+    try {
+      final base64Photo = await _photoHelper.pickCompressedBase64(
+        source: source,
+      );
+      if (base64Photo != null && mounted) {
+        setState(() => _photos = [..._photos, base64Photo]);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengunggah foto: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingPhoto = false);
+      }
+    }
   }
 
   Future<void> _finishOnboarding() async {
     setState(() => _isSaving = true);
-
     try {
-      final base = widget.existingProfile;
+      final aboutYou = <String, dynamic>{
+        'showGender': _showGender,
+      };
+      if (_lookingFor.isNotEmpty) {
+        aboutYou['Looking for'] = _lookingFor.join(', ');
+      }
+      if (_heightCm != null) {
+        aboutYou['Height'] = '$_heightCm cm';
+      }
 
-      final updated = UserModel(
+      final moreAboutYou = <String, dynamic>{};
+      if (_drinking != null) moreAboutYou['Drinking'] = _drinking;
+      if (_smoking != null) moreAboutYou['Smoking'] = _smoking;
+      if (_haveKids != null) moreAboutYou['Have kids'] = _haveKids;
+      if (_kidsPlan != null) moreAboutYou['Kids'] = _kidsPlan;
+      if (_religion != null) moreAboutYou['Religion'] = _religion;
+      if (_politics != null) moreAboutYou['Politics'] = _politics;
+
+      final finalUser = UserModel(
         uid: widget.uid,
         email: widget.email,
-        name: base?.name ?? 'New User',
-        gender: base?.gender ?? 'Female',
+        name: _name,
+        gender: _gender,
         interestedIn: _interestedIn,
-        datingGoals: _datingGoals,
-        dob: base?.dob ?? DateTime(2003, 1, 1),
-        photos: base?.photos ?? const [],
-        isVerified: true,
+        dob: _dob ?? DateTime(2000, 1, 1),
+        photos: _photos,
+        isVerified: false,
         onboardingCompleted: true,
-        occupation: _occupationController.text.trim().isEmpty
-            ? 'Student'
-            : _occupationController.text.trim(),
-        interests: _selectedInterests,
-        favInterest: _selectedInterests.isNotEmpty
-            ? _selectedInterests.first
-            : '',
-        qualities: _selectedQualities,
-        causes: const ['Mental Health', 'Education'],
-        languages: const ['Indonesian', 'English'],
-        bio: _bioController.text.trim().isEmpty
-            ? 'Halo! Senang berkenalan di sini.'
-            : _bioController.text.trim(),
-        prompts: [
-          {
-            'section': 'About me',
-            'question': _selectedPrompt,
-            'answer': _promptAnswerController.text.trim().isEmpty
-                ? 'Suka ngopi sambil ngobrol santai.'
-                : _promptAnswerController.text.trim(),
-          },
-        ],
-        aboutYou: {
-          'Education': 'Undergraduate',
-          'Looking for': _datingGoals,
-        },
-        moreAboutYou: const {
-          'Zodiac': 'Leo',
-          'Exercise': 'Sometimes',
-        },
+        occupation: '',
+        bio: '',
+        interests: _interests,
+        favInterest: _interests.isNotEmpty ? _interests.first : '',
+        prompts: _prompts,
+        aboutYou: aboutYou,
+        moreAboutYou: moreAboutYou,
       );
 
-      await ref.read(authRepositoryProvider).saveUserProfile(updated);
+      await ref.read(authRepositoryProvider).saveUserProfile(finalUser);
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -122,286 +208,179 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  void _nextStep(int totalSteps) {
-    if (_step < totalSteps - 1) {
-      setState(() => _step++);
-
-      _pageController.animateToPage(
-        _step,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-      );
-    } else {
-      _finishOnboarding();
-    }
-  }
-
-  void _prevStep() {
-    if (_step > 0) {
-      setState(() => _step--);
-
-      _pageController.animateToPage(
-        _step,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final steps = <Widget>[
-      _buildStepOne(),
-      _buildStepTwo(),
-      _buildStepThree(),
+      // 1. Nama Depan
+      FirstNameStepView(
+        initialName: _name,
+        onSubmitted: (val) {
+          setState(() => _name = val);
+          _goToNextStep();
+        },
+      ),
+      // 2. Tanggal Lahir + Pop-up Konfirmasi Usia
+      BirthdayStepView(
+        initialDob: _dob,
+        onConfirmed: (val) {
+          setState(() => _dob = val);
+          _goToNextStep();
+        },
+      ),
+      // 3. Gender
+      GenderStepView(
+        selectedGender: _gender,
+        showOnProfile: _showGender,
+        onGenderChanged: (val) => setState(() => _gender = val),
+        onShowChanged: (val) => setState(() => _showGender = val),
+        onNext: _goToNextStep,
+      ),
+      // 4. Siapa yang ingin ditemui
+      InterestedInStepView(
+        interestedIn: _interestedIn,
+        onChanged: (val) => setState(() => _interestedIn = val),
+        onNext: _goToNextStep,
+      ),
+      // 5. Tujuan hubungan (bisa Lewati)
+      HopingToFindStepView(
+        selectedGoals: _lookingFor,
+        onChanged: (val) => setState(() => _lookingFor = val),
+        onNext: _goToNextStep,
+        onSkip: () {
+          setState(() => _lookingFor = []);
+          _goToNextStep();
+        },
+      ),
+      // 6. Tinggi badan (bisa Lewati)
+      HeightPickerStepView(
+        selectedHeightCm: _wheelHeightCm,
+        onHeightChanged: (val) => setState(() {
+          _wheelHeightCm = val;
+          _heightCm = val;
+        }),
+        onNext: () {
+          setState(() => _heightCm ??= _wheelHeightCm);
+          _goToNextStep();
+        },
+        onSkip: () {
+          setState(() => _heightCm = null);
+          _goToNextStep();
+        },
+      ),
+      // 7. Minat (maks. 5)
+      InterestsStepView(
+        selectedInterests: _interests,
+        onChanged: (val) => setState(() => _interests = val),
+        onNext: _goToNextStep,
+      ),
+      // 8. Gaya hidup: Minum & Merokok (bisa Lewati)
+      LifestyleStepView(
+        drinking: _drinking,
+        smoking: _smoking,
+        onDrinkingChanged: (val) => setState(() => _drinking = val),
+        onSmokingChanged: (val) => setState(() => _smoking = val),
+        onNext: _goToNextStep,
+        onSkip: () {
+          setState(() {
+            _drinking = null;
+            _smoking = null;
+          });
+          _goToNextStep();
+        },
+      ),
+      // 9. Keluarga & anak (bisa Lewati)
+      FamilyPlanStepView(
+        haveKids: _haveKids,
+        kidsPlan: _kidsPlan,
+        onHaveKidsChanged: (val) => setState(() => _haveKids = val),
+        onKidsPlanChanged: (val) => setState(() => _kidsPlan = val),
+        onNext: _goToNextStep,
+        onSkip: () {
+          setState(() {
+            _haveKids = null;
+            _kidsPlan = null;
+          });
+          _goToNextStep();
+        },
+      ),
+      // 10. Agama & Politik (bisa Lewati)
+      ValuesStepView(
+        religion: _religion,
+        politics: _politics,
+        onReligionChanged: (val) => setState(() => _religion = val),
+        onPoliticsChanged: (val) => setState(() => _politics = val),
+        onNext: _goToNextStep,
+        onSkip: () {
+          setState(() {
+            _religion = null;
+            _politics = null;
+          });
+          _goToNextStep();
+        },
+      ),
+      // 11. 3 Profile Prompts (bisa Lewati)
+      PromptsStepView(
+        prompts: _prompts,
+        onChanged: (val) => setState(() => _prompts = val),
+        onNext: _goToNextStep,
+        onSkip: () {
+          setState(() => _prompts = []);
+          _goToNextStep();
+        },
+      ),
+      // 12. Upload Foto (Minimal 1 foto)
+      PhotoGridStepView(
+        photos: _photos,
+        isUploading: _isUploadingPhoto,
+        onAddPhoto: _pickPhoto,
+        onRemovePhoto: (index) {
+          setState(() {
+            _photos = List<String>.from(_photos)..removeAt(index);
+          });
+        },
+        onNext: _goToNextStep,
+      ),
+      // 13. Pedoman Komunitas ("Saya setuju")
+      GuidelinesStepView(
+        isSaving: _isSaving,
+        onAccept: _finishOnboarding,
+      ),
     ];
 
-    final totalSteps = steps.length;
-
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
         leading: _step > 0
             ? IconButton(
-                onPressed: _isSaving ? null : _prevStep,
-                icon: const Icon(Icons.arrow_back),
+                onPressed: _isSaving ? null : _goToPrevStep,
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
               )
-            : null,
-        title: Text('Lengkapi Profil (${_step + 1}/$totalSteps)'),
-      ),
-      body: Column(
-        children: [
-          LinearProgressIndicator(
-            value: (_step + 1) / totalSteps,
+            : IconButton(
+                tooltip: 'Keluar',
+                onPressed: _isSaving
+                    ? null
+                    : () => ref.read(authRepositoryProvider).signOut(),
+                icon: const Icon(Icons.close_rounded, size: 22),
+              ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(4),
+          child: LinearProgressIndicator(
+            value: (_step + 1) / _totalSteps,
+            minHeight: 4,
             color: AppColors.primaryPink,
             backgroundColor: AppColors.softPink,
           ),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              physics: const NeverScrollableScrollPhysics(),
-              children: steps,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : () => _nextStep(totalSteps),
-                child: Text(
-                  _isSaving
-                      ? 'Menyimpan...'
-                      : _step < totalSteps - 1
-                      ? 'Lanjut'
-                      : 'Selesai & Masuk',
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildStepOne() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text(
-          'Preferensi & Aktivitas',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      body: SafeArea(
+        child: PageView(
+          controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
+          children: steps,
         ),
-        const SizedBox(height: 16),
-
-        DropdownButtonFormField<String>(
-          initialValue: _interestedIn,
-          decoration: const InputDecoration(
-            labelText: 'Tertarik Bertemu Dengan',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'Everyone',
-              child: Text('Everyone'),
-            ),
-            DropdownMenuItem(
-              value: 'Female',
-              child: Text('Female'),
-            ),
-            DropdownMenuItem(
-              value: 'Male',
-              child: Text('Male'),
-            ),
-          ],
-          onChanged: (String? value) {
-            if (value != null) {
-              setState(() => _interestedIn = value);
-            }
-          },
-        ),
-
-        const SizedBox(height: 16),
-
-        DropdownButtonFormField<String>(
-          initialValue: _datingGoals,
-          decoration: const InputDecoration(
-            labelText: 'Tujuan Hubungan',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'Relationship',
-              child: Text('Relationship'),
-            ),
-            DropdownMenuItem(
-              value: 'Something casual',
-              child: Text('Something casual'),
-            ),
-            DropdownMenuItem(
-              value: 'Still figuring it out',
-              child: Text('Still figuring it out'),
-            ),
-          ],
-          onChanged: (String? value) {
-            if (value != null) {
-              setState(() => _datingGoals = value);
-            }
-          },
-        ),
-
-        const SizedBox(height: 16),
-
-        TextFormField(
-          controller: _occupationController,
-          decoration: const InputDecoration(
-            labelText: 'Pekerjaan / Jurusan',
-            border: OutlineInputBorder(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepTwo() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text(
-          'Pilih Minat (Maks. 5)',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 10),
-
-        Wrap(
-          spacing: 8,
-          children: _availableInterests.map((String item) {
-            final selected = _selectedInterests.contains(item);
-
-            return FilterChip(
-              label: Text(item),
-              selected: selected,
-              selectedColor: AppColors.softPink,
-              onSelected: (bool value) {
-                setState(() {
-                  if (value && _selectedInterests.length < 5) {
-                    _selectedInterests.add(item);
-                  } else {
-                    _selectedInterests.remove(item);
-                  }
-                });
-              },
-            );
-          }).toList(),
-        ),
-
-        const SizedBox(height: 20),
-
-        const Text(
-          'Kualitas yang Dicari (Maks. 3)',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 10),
-
-        Wrap(
-          spacing: 8,
-          children: _availableQualities.map((String item) {
-            final selected = _selectedQualities.contains(item);
-
-            return FilterChip(
-              label: Text(item),
-              selected: selected,
-              selectedColor: AppColors.softPink,
-              onSelected: (bool value) {
-                setState(() {
-                  if (value && _selectedQualities.length < 3) {
-                    _selectedQualities.add(item);
-                  } else {
-                    _selectedQualities.remove(item);
-                  }
-                });
-              },
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepThree() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text(
-          'Bio & Prompt Profil',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 14),
-
-        TextFormField(
-          controller: _bioController,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Tentang Kamu (Bio)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        DropdownButtonFormField<String>(
-          initialValue: _selectedPrompt,
-          decoration: const InputDecoration(
-            labelText: 'Pilih Pertanyaan Prompt',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'Two truths and a lie',
-              child: Text('Two truths and a lie'),
-            ),
-            DropdownMenuItem(
-              value: 'My ideal Sunday',
-              child: Text('My ideal Sunday'),
-            ),
-          ],
-          onChanged: (String? value) {
-            if (value != null) {
-              setState(() => _selectedPrompt = value);
-            }
-          },
-        ),
-
-        const SizedBox(height: 14),
-
-        TextFormField(
-          controller: _promptAnswerController,
-          decoration: const InputDecoration(
-            labelText: 'Jawaban Prompt',
-            border: OutlineInputBorder(),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
