@@ -48,13 +48,18 @@ class LikedUserModel {
 
     final List<String> parsedPhotos = _extractPhotos(userData);
     final int parsedDistance = (userData['distanceKm'] as num?)?.toInt() ?? 3;
+    final int parsedAge = _calculateAge(userData);
+
+    final occupationText = (userData['occupation'] ?? userData['job'] ?? '')
+        .toString()
+        .trim();
 
     return LikedUserModel(
       id: senderUid,
-      name: (userData['name'] ?? userData['displayName'] ?? 'User').toString(),
-      age: (userData['age'] as num?)?.toInt() ?? 20,
-      occupation: (userData['occupation'] ?? userData['job'] ?? 'Mahasiswa')
+      name: (userData['name'] ?? userData['displayName'] ?? 'Pengguna')
           .toString(),
+      age: parsedAge,
+      occupation: occupationText.isNotEmpty ? occupationText : 'Anggota BeeNee',
       bio: (userData['bio'] ?? '').toString(),
       photos: parsedPhotos,
       likedAgo: _formatLikedAgo(createdAt),
@@ -68,8 +73,33 @@ class LikedUserModel {
       note: (noteText != null && noteText.trim().isNotEmpty)
           ? noteText.trim()
           : null,
-      superSwipeLabel: action == 'super_like' ? 'Sent a SuperSwipe' : null,
+      superSwipeLabel: action == 'super_like' ? 'Mengirim SuperSwipe' : null,
     );
+  }
+
+  static int _calculateAge(Map<String, dynamic> userData) {
+    final rawDob = userData['dob'];
+    DateTime? birthDate;
+
+    if (rawDob is Timestamp) {
+      birthDate = rawDob.toDate();
+    } else if (rawDob is DateTime) {
+      birthDate = rawDob;
+    } else if (rawDob is String) {
+      birthDate = DateTime.tryParse(rawDob);
+    }
+
+    if (birthDate != null) {
+      final today = DateTime.now();
+      var age = today.year - birthDate.year;
+      if (today.month < birthDate.month ||
+          (today.month == birthDate.month && today.day < birthDate.day)) {
+        age--;
+      }
+      return age < 18 ? 18 : age;
+    }
+
+    return (userData['age'] as num?)?.toInt() ?? 20;
   }
 
   static List<String> _extractPhotos(Map<String, dynamic> userData) {

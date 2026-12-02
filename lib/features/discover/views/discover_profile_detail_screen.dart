@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
 
 class DiscoverProfileDetailScreen extends StatelessWidget {
@@ -20,9 +21,18 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
     return [];
   }
 
-  Map<String, dynamic> _toMap(dynamic value) {
+  Map<String, dynamic> _toCleanMap(dynamic value) {
     if (value is Map) {
-      return Map<String, dynamic>.from(value);
+      final result = <String, dynamic>{};
+      value.forEach((key, val) {
+        final k = key.toString();
+        if (k != 'showGender' &&
+            val != null &&
+            val.toString().trim().isNotEmpty) {
+          result[k] = val;
+        }
+      });
+      return result;
     }
     return {};
   }
@@ -32,6 +42,8 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
 
     if (dob is Timestamp) {
       birthDate = dob.toDate();
+    } else if (dob is DateTime) {
+      birthDate = dob;
     } else if (dob is String) {
       birthDate = DateTime.tryParse(dob);
     }
@@ -60,8 +72,9 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 20,
+              fontSize: 19,
               fontWeight: FontWeight.bold,
+              color: AppColors.darkText,
             ),
           ),
           const SizedBox(height: 12),
@@ -69,7 +82,17 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: items.map((item) {
-              return Chip(label: Text(item));
+              return Chip(
+                label: Text(
+                  item,
+                  style: const TextStyle(
+                    color: AppColors.primaryPink,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                backgroundColor: AppColors.softPink,
+                side: BorderSide.none,
+              );
             }).toList(),
           ),
         ],
@@ -91,8 +114,9 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 20,
+              fontSize: 19,
               fontWeight: FontWeight.bold,
+              color: AppColors.darkText,
             ),
           ),
           const SizedBox(height: 12),
@@ -108,12 +132,19 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
                       entry.key,
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
+                        color: AppColors.mutedText,
                       ),
                     ),
                   ),
                   Expanded(
                     flex: 3,
-                    child: Text(entry.value.toString()),
+                    child: Text(
+                      entry.value.toString(),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.darkText,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -124,13 +155,67 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildPromptCard(dynamic prompt) {
+    if (prompt is Map) {
+      final question = prompt['question']?.toString().trim() ?? '';
+      final answer = prompt['answer']?.toString().trim() ?? '';
+      if (question.isEmpty && answer.isEmpty) return const SizedBox.shrink();
+
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.softPink.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.primaryPink.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (question.isNotEmpty)
+              Text(
+                question,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryPink,
+                ),
+              ),
+            if (question.isNotEmpty && answer.isNotEmpty)
+              const SizedBox(height: 6),
+            if (answer.isNotEmpty)
+              Text(
+                answer,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.darkText,
+                  height: 1.4,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(prompt.toString()),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFBFD),
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
-        title: const Text('Profile'),
-        backgroundColor: const Color(0xFFFFFBFD),
+        title: const Text('Profil'),
+        backgroundColor: AppColors.backgroundLight,
         elevation: 0,
       ),
       body: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -141,7 +226,9 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
-              child: CircularProgressIndicator(),
+              child: CircularProgressIndicator(
+                color: AppColors.primaryPink,
+              ),
             );
           }
 
@@ -154,15 +241,15 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
           }
 
           final data = snapshot.data!.data()!;
-          final name = data['name']?.toString() ?? 'Unknown';
+          final name = data['name']?.toString() ?? 'Pengguna';
           final age = _calculateAge(data['dob']);
           final photos = _toList(data['photos']);
           final interests = _toList(data['interests']);
           final qualities = _toList(data['qualities']);
           final causes = _toList(data['causes']);
           final languages = _toList(data['languages']);
-          final aboutYou = _toMap(data['aboutYou']);
-          final moreAboutYou = _toMap(data['moreAboutYou']);
+          final aboutYou = _toCleanMap(data['aboutYou']);
+          final moreAboutYou = _toCleanMap(data['moreAboutYou']);
           final prompts = data['prompts'];
 
           return ListView(
@@ -183,7 +270,6 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-
               Row(
                 children: [
                   Expanded(
@@ -198,25 +284,32 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
                   if (data['isVerified'] == true)
                     const Icon(
                       Icons.verified,
-                      color: Colors.blue,
+                      color: AppColors.primaryPink,
                       size: 25,
                     ),
                 ],
               ),
-
               if ((data['occupation'] ?? '').toString().isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(Icons.work_outline, size: 18),
+                    const Icon(
+                      Icons.work_outline,
+                      size: 18,
+                      color: AppColors.mutedText,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(data['occupation'].toString()),
+                      child: Text(
+                        data['occupation'].toString(),
+                        style: const TextStyle(
+                          color: AppColors.mutedText,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ],
-
               if ((data['bio'] ?? '').toString().isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Text(
@@ -224,33 +317,24 @@ class DiscoverProfileDetailScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 16, height: 1.5),
                 ),
               ],
-
               const SizedBox(height: 28),
-
-              _buildInfoSection('About me', aboutYou),
-              _buildInfoSection('More about me', moreAboutYou),
-              _buildSection('Interests', interests),
-              _buildSection('Qualities', qualities),
-              _buildSection('Causes', causes),
-              _buildSection('Languages', languages),
-
+              _buildInfoSection('Tentang aku', aboutYou),
+              _buildInfoSection('Info lainnya', moreAboutYou),
+              _buildSection('Minat', interests),
+              _buildSection('Kualitas diri', qualities),
+              _buildSection('Kepedulian', causes),
+              _buildSection('Bahasa', languages),
               if (prompts is List && prompts.isNotEmpty) ...[
                 const Text(
-                  'My prompts',
+                  'Prompt profil',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
+                    color: AppColors.darkText,
                   ),
                 ),
                 const SizedBox(height: 12),
-                ...prompts.map(
-                  (prompt) => Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(prompt.toString()),
-                    ),
-                  ),
-                ),
+                ...prompts.map(_buildPromptCard),
               ],
             ],
           );

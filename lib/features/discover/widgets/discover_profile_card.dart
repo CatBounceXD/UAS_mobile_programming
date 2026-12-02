@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
 
@@ -139,9 +138,7 @@ class DiscoverProfileCard extends StatelessWidget {
                     onPressed: onToggleLike,
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
-                      profile.isLiked
-                          ? Icons.favorite
-                          : Icons.favorite_border,
+                      profile.isLiked ? Icons.favorite : Icons.favorite_border,
                       color: profile.isLiked
                           ? Colors.pink
                           : theme.colorScheme.onSurfaceVariant,
