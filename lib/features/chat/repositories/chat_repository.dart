@@ -100,7 +100,7 @@ class ChatRepository {
       'lastMessageAt': FieldValue.serverTimestamp(),
     });
 
-    if (partnerId.isNotEmpty) {
+    if (partnerId.startsWith('seed_user_')) {
       Timer(const Duration(seconds: 2), () async {
         final replyText = _generateAutoReply(trimmed, type);
 

@@ -244,8 +244,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 return DiscoverProfileCard(
                   profile: profile,
                   onToggleLike: () => _toggleLike(profile.id),
-                  onSuperSwipe: () =>
-                      _toggleLike(profile.id, action: 'super_like'),
                   onTap: () {
                     Navigator.push(
                       context,

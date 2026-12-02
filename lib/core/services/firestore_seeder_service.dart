@@ -7,6 +7,11 @@ class FirestoreSeederService {
   FirestoreSeederService({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
+  static const List<String> _demoIncomingUids = [
+    'seed_user_03',
+    'seed_user_05',
+  ];
+
   Future<void> ensureSeeded(String currentUid) async {
     final checkUserDoc = await _firestore
         .collection('users')
@@ -16,17 +21,42 @@ class FirestoreSeederService {
     final incomingLikesSnap = await _firestore
         .collection('swipes')
         .where('toUid', isEqualTo: currentUid)
+        .get();
+
+    final outgoingSwipesSnap = await _firestore
+        .collection('swipes')
+        .where('fromUid', isEqualTo: currentUid)
+        .get();
+
+    final swipedIds = outgoingSwipesSnap.docs
+        .map((d) => d.data()['toUid']?.toString() ?? '')
+        .toSet();
+
+    final hasUnansweredIncoming = incomingLikesSnap.docs.any((doc) {
+      final fromUid = doc.data()['fromUid']?.toString() ?? '';
+      return fromUid.isNotEmpty && !swipedIds.contains(fromUid);
+    });
+
+    final existingMatchesSnap = await _firestore
+        .collection('matches')
+        .where('users', arrayContains: currentUid)
         .limit(1)
         .get();
 
-    if (checkUserDoc.exists && incomingLikesSnap.docs.isNotEmpty) {
+    final shouldSeedUsers = !checkUserDoc.exists;
+    final shouldSeedLikes =
+        currentUid.isNotEmpty &&
+        (!checkUserDoc.exists ||
+            (!hasUnansweredIncoming && existingMatchesSnap.docs.isEmpty));
+
+    if (!shouldSeedUsers && !shouldSeedLikes) {
       return;
     }
 
     await seedDemoData(
       currentUid,
-      seedUsers: !checkUserDoc.exists,
-      seedIncomingLikes: incomingLikesSnap.docs.isEmpty,
+      seedUsers: shouldSeedUsers,
+      seedIncomingLikes: shouldSeedLikes,
     );
   }
 
@@ -272,12 +302,18 @@ class FirestoreSeederService {
     }
 
     if (seedIncomingLikes && currentUid.isNotEmpty) {
+      for (final demoUid in _demoIncomingUids) {
+        batch.delete(
+          _firestore.collection('swipes').doc('${currentUid}_$demoUid'),
+        );
+      }
+
       batch.set(
         _firestore.collection('swipes').doc('seed_user_03_$currentUid'),
         {
           'fromUid': 'seed_user_03',
           'toUid': currentUid,
-          'action': 'super_like',
+          'action': 'like',
           'note': 'Suka banget sama vibe profilmu, salam kenal!',
           'createdAt': FieldValue.serverTimestamp(),
         },
