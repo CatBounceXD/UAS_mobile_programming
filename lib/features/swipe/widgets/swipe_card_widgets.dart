@@ -302,6 +302,25 @@ class SwipeCandidateCard extends StatelessWidget {
   }
 }
 
+String _formatGenderLabel(String rawGender) {
+  switch (rawGender.trim().toLowerCase()) {
+    case 'male':
+    case 'man':
+    case 'laki-laki':
+      return 'Laki-laki';
+    case 'female':
+    case 'woman':
+    case 'perempuan':
+      return 'Perempuan';
+    case 'non-binary':
+    case 'non_binary':
+    case 'non-biner':
+      return 'Non-biner';
+    default:
+      return rawGender.trim();
+  }
+}
+
 class _HeroPhotoHeader extends StatelessWidget {
   final UserModel user;
   final String education;
@@ -415,26 +434,60 @@ class _HeroPhotoHeader extends StatelessWidget {
                     Flexible(
                       child: Text(
                         '${user.name}, ${user.age}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 28,
+                          fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (user.isVerified) ...[
                       const SizedBox(width: 6),
                       const Icon(
                         Icons.verified,
-                        color: Colors.white,
+                        color: Colors.lightBlueAccent,
                         size: 22,
                       ),
                     ],
                   ],
                 ),
+                if (user.gender.trim().isNotEmpty &&
+                    user.aboutYou['showGender'] != false) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.person_outline,
+                          color: Colors.white,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _formatGenderLabel(user.gender),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (user.occupation.trim().isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Row(
