@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
+
 import '../models/liked_user_model.dart';
 
 class LikedUserCard extends StatelessWidget {
