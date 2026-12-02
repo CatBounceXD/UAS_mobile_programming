@@ -11,7 +11,7 @@ class ChatRoomScreen extends StatefulWidget {
   final String matchId;
   final String partnerId;
   final String partnerName;
-  final List<String> partnerPhotos;
+  final List partnerPhotos;
   final bool isPartnerVerified;
 
   const ChatRoomScreen({
@@ -33,6 +33,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final ScrollController _scrollController = ScrollController();
   final ImagePicker _picker = ImagePicker();
   final String _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  final String _currentEmail =
+      FirebaseAuth.instance.currentUser?.email ?? 'user@email.com';
 
   static const Color _senderBubblePink = Color(0xFFF472B6);
   static const Color _receiverBubbleGrey = Color(0xFFF3F3F5);
@@ -40,6 +42,89 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _isSending = false;
   bool _hasText = false;
   int _hoursLeft = 71;
+
+  static const Map<String, dynamic> _reportStructure = {
+    "Someone's in danger": {
+      'requiresFeedback': true,
+      'subcategories': [
+        {'title': 'They might physically harm themselves or someone else'},
+        {'title': 'A child might be in danger'},
+      ],
+    },
+    "They shouldn't be on this app": {
+      'requiresFeedback': true,
+      'subcategories': [
+        {'title': 'They are under 18'},
+        {'title': 'Fake profile or scammer'},
+        {'title': 'Impersonating someone else'},
+      ],
+    },
+    'Behavior off the app': {
+      'requiresFeedback': true,
+      'subcategories': [
+        {'title': 'In-person physical or sexual harm'},
+        {'title': 'Harassment on another platform'},
+        {'title': 'Scam or financial fraud off the app'},
+      ],
+    },
+    'Behavior on the app': {
+      'requiresFeedback': true,
+      'subcategories': [
+        {'title': 'Harassment or abusive messages'},
+        {'title': 'Unsolicited sexual content'},
+        {'title': 'Spam or commercial solicitation'},
+      ],
+    },
+    'Something on their profile': {
+      'requiresFeedback': false,
+      'subcategories': [
+        {
+          'title': 'Photos or videos',
+          'details': [
+            {
+              'title': 'Nude or sexually explicit content',
+              'subtitle':
+                  'Photos or videos containing nudity or sexual acts.',
+            },
+            {
+              'title': 'Violent or graphic content',
+              'subtitle':
+                  'Media that depicts graphic violence or self-harm.',
+            },
+            {
+              'title': 'Fake or stolen photos',
+              'subtitle':
+                  'Photos belonging to someone else or generated spam.',
+            },
+          ],
+        },
+        {
+          'title': 'Profile text',
+          'details': [
+            {
+              'title': "They're promoting something",
+              'subtitle':
+                  "They're using their profile to promote or sell something.",
+            },
+            {
+              'title': 'Hateful or abusive content',
+              'subtitle':
+                  'Language that promotes hate or targets a group or person.',
+            },
+            {
+              'title': 'Nude or sexually explicit content',
+              'subtitle':
+                  "Language that's sexually graphic or obscene, including graphic descriptions of fantasies or kinks.",
+            },
+            {
+              'title': 'Violent or graphic content',
+              'subtitle': 'Language that expresses graphic violence.',
+            },
+          ],
+        },
+      ],
+    },
+  };
 
   @override
   void initState() {
@@ -138,13 +223,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     return '$hour:$minute';
   }
 
+  String _maskEmail(String email) {
+    final parts = email.split('@');
+    if (parts.length != 2 || parts[0].length <= 3) return email;
+    final prefix = parts[0].substring(0, 3);
+    return '$prefix********@${parts[1]}';
+  }
+
   Future<T?> _showCustomBottomSheet<T>({
     required BuildContext parentContext,
     required WidgetBuilder builder,
+    bool isFullScreen = false,
   }) {
     return showGeneralDialog<T>(
       context: parentContext,
-      barrierDismissible: true,
+      barrierDismissible: !isFullScreen,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black54,
       transitionDuration: const Duration(milliseconds: 220),
@@ -155,17 +248,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             DefaultMaterialLocalizations.delegate,
             DefaultWidgetsLocalizations.delegate,
           ],
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Material(
-              color: Colors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: builder(dialogContext),
-            ),
-          ),
+          child: isFullScreen
+              ? Material(
+                  color: Colors.white,
+                  child: builder(dialogContext),
+                )
+              : Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Material(
+                    color: Colors.white,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: builder(dialogContext),
+                  ),
+                ),
         );
       },
       transitionBuilder: (context, animation, secondaryAnimation, child) {
@@ -181,6 +279,42 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           child: child,
         );
       },
+    );
+  }
+
+  Widget _buildSheetTopBar({
+    required VoidCallback onClose,
+    VoidCallback? onBack,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (onBack != null)
+          GestureDetector(
+            onTap: onBack,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 20,
+                color: Color(0xFF1E1E1E),
+              ),
+            ),
+          )
+        else
+          const SizedBox(width: 28),
+        GestureDetector(
+          onTap: onClose,
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Icon(
+              Icons.close_rounded,
+              size: 26,
+              color: Color(0xFF1E1E1E),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -300,20 +434,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: Alignment.topRight,
-                  child: GestureDetector(
-                    onTap: () => Navigator.pop(sheetContext),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 26,
-                        color: Color(0xFF1E1E1E),
-                      ),
-                    ),
-                  ),
-                ),
+                _buildSheetTopBar(onClose: () => Navigator.pop(sheetContext)),
+                const SizedBox(height: 8),
                 Text(
                   'Unmatch ${widget.partnerName}',
                   style: const TextStyle(
@@ -420,14 +542,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       Navigator.pop(sheetContext);
                       await _chatRepository.unmatchUser(widget.matchId);
                       if (mounted) {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Kamu telah unmatch dengan ${widget.partnerName}',
-                            ),
-                          ),
-                        );
+                        _showUnmatchReasonSheet(parentContext);
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -474,6 +589,103 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  void _showUnmatchReasonSheet(BuildContext parentContext) {
+    final unmatchReasons = [
+      "We've moved off the app",
+      'Different relationship goals',
+      "They didn't reply",
+      'They made me feel uncomfortable',
+      'Something else',
+    ];
+
+    void finishUnmatchFlow() {
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Thanks for letting us know!'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+
+    _showCustomBottomSheet(
+      parentContext: parentContext,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSheetTopBar(
+                  onClose: () {
+                    Navigator.pop(sheetContext);
+                    finishUnmatchFlow();
+                  },
+                ),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0E7A3A),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  "You've unmatched",
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E1E1E),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  "Could you tell us why? Your reason will help us show you the right people. They won't know why you've unmatched.",
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: Color(0xFF555555),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ...unmatchReasons.map(
+                  (reason) => GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      finishUnmatchFlow();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      child: Text(
+                        reason,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E1E1E),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showReportIntroSheet(BuildContext parentContext) {
     _showCustomBottomSheet(
       parentContext: parentContext,
@@ -486,20 +698,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: Alignment.topRight,
-                  child: GestureDetector(
-                    onTap: () => Navigator.pop(sheetContext),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 26,
-                        color: Color(0xFF1E1E1E),
-                      ),
-                    ),
-                  ),
-                ),
+                _buildSheetTopBar(onClose: () => Navigator.pop(sheetContext)),
+                const SizedBox(height: 8),
                 Text(
                   'Report ${widget.partnerName}',
                   style: const TextStyle(
@@ -577,7 +777,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.pop(sheetContext);
-                      _showReportReasonsSheet(parentContext);
+                      _showReportMainCategoriesSheet(parentContext);
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryPink,
@@ -659,78 +859,511 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  void _showReportReasonsSheet(BuildContext parentContext) {
-    final reasons = [
-      'Pesan tidak pantas / pelecehan',
-      'Profil palsu atau spam',
-      'Perilaku mencurigakan',
-      'Konten melanggar aturan komunitas',
-    ];
+  void _showReportMainCategoriesSheet(BuildContext parentContext) {
+    final mainCategories = _reportStructure.keys.toList();
 
     _showCustomBottomSheet(
       parentContext: parentContext,
-      builder: (ctx) {
+      builder: (sheetContext) {
         return SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+            padding: const EdgeInsets.fromLTRB(24, 18, 22, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'What happened with ${widget.partnerName}?',
-                  style: const TextStyle(
-                    fontSize: 20,
+                _buildSheetTopBar(
+                  onClose: () => Navigator.pop(sheetContext),
+                  onBack: () {
+                    Navigator.pop(sheetContext);
+                    _showReportIntroSheet(parentContext);
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'What do you want to report?',
+                  style: TextStyle(
+                    fontSize: 21,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF1E1E1E),
                   ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Pilih alasan laporan. Tindakan ini otomatis memutus match.',
-                  style: TextStyle(fontSize: 13.5, color: Color(0xFF6E6E6E)),
+                  "We'll keep this private, and they won't know you've reported them. This helps us keep the community safe.",
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: Color(0xFF555555),
+                  ),
                 ),
                 const SizedBox(height: 16),
-                ...reasons.map(
-                  (reason) => GestureDetector(
+                ...mainCategories.map(
+                  (category) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      await _chatRepository.reportUser(
-                        reporterId: _currentUid,
-                        reportedUserId: widget.partnerId,
-                        matchId: widget.matchId,
-                        reason: reason,
-                      );
-                      if (mounted) {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content:
-                                Text('Laporan terkirim & user di-unmatch'),
-                          ),
-                        );
-                      }
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showReportSubcategoriesSheet(parentContext, category);
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            reason,
+                            category,
                             style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                               color: Color(0xFF1E1E1E),
                             ),
                           ),
                           const Icon(
                             Icons.chevron_right_rounded,
-                            color: AppColors.primaryPink,
+                            color: Color(0xFF6E6E6E),
                           ),
                         ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showReportSubcategoriesSheet(
+    BuildContext parentContext,
+    String mainCategory,
+  ) {
+    final categoryData = _reportStructure[mainCategory] as Map;
+    final bool requiresFeedback = categoryData['requiresFeedback'] as bool;
+    final List subcategories = List.from(categoryData['subcategories'] as List);
+
+    _showCustomBottomSheet(
+      parentContext: parentContext,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSheetTopBar(
+                  onClose: () => Navigator.pop(sheetContext),
+                  onBack: () {
+                    Navigator.pop(sheetContext);
+                    _showReportMainCategoriesSheet(parentContext);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  mainCategory,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E1E1E),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ...subcategories.map((sub) {
+                  final String subTitle = sub['title'] as String;
+                  final List? details = sub['details'] != null
+                      ? List.from(sub['details'] as List)
+                      : null;
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      if (details != null && details.isNotEmpty) {
+                        _showReportDetailOptionsSheet(
+                          parentContext: parentContext,
+                          mainCategory: mainCategory,
+                          subCategory: subTitle,
+                          details: details,
+                        );
+                      } else if (requiresFeedback) {
+                        _showWriteReportSheet(
+                          parentContext: parentContext,
+                          mainCategory: mainCategory,
+                          reasonSummary: '$mainCategory - $subTitle',
+                        );
+                      } else {
+                        _submitFinalReport(
+                          parentContext: parentContext,
+                          reason: '$mainCategory - $subTitle',
+                        );
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              subTitle,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1E1E1E),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFF6E6E6E),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showReportDetailOptionsSheet({
+    required BuildContext parentContext,
+    required String mainCategory,
+    required String subCategory,
+    required List details,
+  }) {
+    _showCustomBottomSheet(
+      parentContext: parentContext,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSheetTopBar(
+                  onClose: () => Navigator.pop(sheetContext),
+                  onBack: () {
+                    Navigator.pop(sheetContext);
+                    _showReportSubcategoriesSheet(parentContext, mainCategory);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  subCategory,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E1E1E),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ...details.map((item) {
+                  final title = (item['title'] ?? '') as String;
+                  final subtitle = (item['subtitle'] ?? '') as String;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _submitFinalReport(
+                        parentContext: parentContext,
+                        reason: '$mainCategory - $subCategory - $title',
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF1E1E1E),
+                                  ),
+                                ),
+                                if (subtitle.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    subtitle,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.35,
+                                      color: Color(0xFF6E6E6E),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFF6E6E6E),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showWriteReportSheet({
+    required BuildContext parentContext,
+    required String mainCategory,
+    required String reasonSummary,
+  }) {
+    final feedbackController = TextEditingController();
+
+    _showCustomBottomSheet(
+      parentContext: parentContext,
+      isFullScreen: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final isNotEmpty = feedbackController.text.trim().isNotEmpty;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  14,
+                  24,
+                  MediaQuery.of(context).viewInsets.bottom + 24,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSheetTopBar(
+                      onClose: () => Navigator.pop(sheetContext),
+                      onBack: () {
+                        Navigator.pop(sheetContext);
+                        _showReportSubcategoriesSheet(
+                          parentContext,
+                          mainCategory,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    const Center(
+                      child: Text(
+                        'Write your report',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1E1E1E),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Center(
+                      child: Text(
+                        'The more detail you can give, the better we can understand what happened.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: Color(0xFF555555),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Feedback',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF555555),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: feedbackController,
+                      maxLines: 4,
+                      minLines: 2,
+                      onChanged: (_) => setModalState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Tell us what happened...',
+                        hintStyle: const TextStyle(
+                          color: Color(0xFF9E9E9E),
+                          fontSize: 15,
+                        ),
+                        contentPadding: const EdgeInsets.all(14),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: Colors.grey.shade300),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryPink,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      "If we need more information, we'll contact you at ${_maskEmail(_currentEmail)}",
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: Color(0xFF555555),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Change email address?',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        decoration: TextDecoration.underline,
+                        color: Color(0xFF1E1E1E),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isNotEmpty
+                            ? () {
+                                final detailText =
+                                    feedbackController.text.trim();
+                                Navigator.pop(sheetContext);
+                                _submitFinalReport(
+                                  parentContext: parentContext,
+                                  reason: '$reasonSummary: $detailText',
+                                );
+                              }
+                            : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryPink,
+                          disabledBackgroundColor: Colors.grey.shade300,
+                          foregroundColor: Colors.white,
+                          disabledForegroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text(
+                          'Submit',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _submitFinalReport({
+    required BuildContext parentContext,
+    required String reason,
+  }) async {
+    await _chatRepository.reportUser(
+      reporterId: _currentUid,
+      reportedUserId: widget.partnerId,
+      matchId: widget.matchId,
+      reason: reason,
+    );
+
+    if (!mounted) return;
+
+    _showCustomBottomSheet(
+      parentContext: parentContext,
+      builder: (sheetContext) {
+        void finishReportFlow() {
+          Navigator.pop(sheetContext);
+          if (mounted) {
+            Navigator.pop(context);
+          }
+        }
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSheetTopBar(onClose: finishReportFlow),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0E7A3A),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  "You've blocked and reported ${widget.partnerName}",
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E1E1E),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  "Thanks for helping protect our community. You'll receive updates on your report in the Help Hub on your profile page.",
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.4,
+                    color: Color(0xFF555555),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: finishReportFlow,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryPink,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -769,7 +1402,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           title: Row(
             children: [
               ProfileAvatarWidget(
-                photos: widget.partnerPhotos,
+                photos: List<String>.from(widget.partnerPhotos),
                 fallbackName: widget.partnerName,
                 radius: 20,
               ),
