@@ -17,8 +17,9 @@ int calculateProfileCompletion(UserModel user) {
   if (user.interests.length >= 3) score += 15;
   if (user.favInterest.trim().isNotEmpty) score += 10;
   if (user.prompts.isNotEmpty) score += 15;
-  if (user.occupation.trim().isNotEmpty || user.aboutYou.isNotEmpty)
+  if (user.occupation.trim().isNotEmpty || user.aboutYou.isNotEmpty) {
     score += 10;
+  }
   if (user.isVerified) score += 5;
   return score.clamp(0, 100);
 }
