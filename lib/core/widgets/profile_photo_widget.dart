@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,10 @@ class ProfilePhotoWidget extends StatelessWidget {
   final double? height;
   final BorderRadius borderRadius;
   final BoxFit fit;
+
+  static const int _maxCacheEntries = 50;
+  static final LinkedHashMap<String, Uint8List> _decodedCache =
+      LinkedHashMap<String, Uint8List>();
 
   const ProfilePhotoWidget({
     required this.photos,
@@ -35,11 +40,12 @@ class ProfilePhotoWidget extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        cacheWidth: 720,
         errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
             _buildFallback(),
       );
     } else {
-      final bytes = _decodeBase64(raw);
+      final bytes = _decodeBase64Cached(raw);
       if (bytes == null) {
         content = _buildFallback();
       } else {
@@ -48,6 +54,7 @@ class ProfilePhotoWidget extends StatelessWidget {
           width: width,
           height: height,
           fit: fit,
+          cacheWidth: 720,
           gaplessPlayback: true,
           errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
               _buildFallback(),
@@ -55,22 +62,35 @@ class ProfilePhotoWidget extends StatelessWidget {
       }
     }
 
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: content,
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: content,
+        ),
       ),
     );
   }
 
-  Uint8List? _decodeBase64(String input) {
+  Uint8List? _decodeBase64Cached(String input) {
+    final cached = _decodedCache.remove(input);
+    if (cached != null) {
+      _decodedCache[input] = cached;
+      return cached;
+    }
+
     try {
       final cleaned = input.contains(',')
           ? input.split(',').last.trim()
           : input;
-      return base64Decode(cleaned);
+      final decoded = base64Decode(cleaned);
+      if (_decodedCache.length >= _maxCacheEntries) {
+        _decodedCache.remove(_decodedCache.keys.first);
+      }
+      _decodedCache[input] = decoded;
+      return decoded;
     } catch (_) {
       return null;
     }

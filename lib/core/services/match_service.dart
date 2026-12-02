@@ -35,12 +35,18 @@ class MatchService {
     required String fromUid,
     required String toUid,
     required String action,
+    String? note,
   }) async {
     final swipeDocId = '${fromUid}_$toUid';
+    final cleanNote = (note != null && note.trim().isNotEmpty)
+        ? note.trim()
+        : null;
+
     await _firestore.collection('swipes').doc(swipeDocId).set({
       'fromUid': fromUid,
       'toUid': toUid,
       'action': action,
+      'note': ?cleanNote,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
@@ -59,7 +65,9 @@ class MatchService {
       return true;
     }
 
-    final isLuckyMatch = _random.nextBool();
+    final isDemoBot = toUid.startsWith('seed_user_');
+    final isLuckyMatch = isDemoBot && _random.nextBool();
+
     if (isLuckyMatch) {
       unawaited(
         Future<void>.delayed(const Duration(seconds: 10), () async {

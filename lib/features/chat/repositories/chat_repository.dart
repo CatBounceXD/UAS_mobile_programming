@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/match_model.dart';
 import '../models/message_model.dart';
 
@@ -8,7 +10,7 @@ class ChatRepository {
   final FirebaseFirestore _firestore;
 
   ChatRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   Stream<List<MatchModel>> getMatchesStream(String currentUid) {
     return _firestore
@@ -16,40 +18,42 @@ class ChatRepository {
         .where('users', arrayContains: currentUid)
         .snapshots()
         .asyncMap((snapshot) async {
-      final List<MatchModel> matches = [];
+          final List<MatchModel> matches = [];
 
-      for (final doc in snapshot.docs) {
-        final data = doc.data();
-        final usersList = List<String>.from(data['users'] ?? []);
-        final partnerId = usersList.firstWhere(
-          (uid) => uid != currentUid,
-          orElse: () => '',
-        );
+          for (final doc in snapshot.docs) {
+            final data = doc.data();
+            final usersList = List<String>.from(data['users'] ?? []);
+            final partnerId = usersList.firstWhere(
+              (uid) => uid != currentUid,
+              orElse: () => '',
+            );
 
-        Map<String, dynamic>? partnerData;
-        if (partnerId.isNotEmpty) {
-          final userDoc =
-              await _firestore.collection('users').doc(partnerId).get();
-          partnerData = userDoc.data();
-        }
+            Map<String, dynamic>? partnerData;
+            if (partnerId.isNotEmpty) {
+              final userDoc = await _firestore
+                  .collection('users')
+                  .doc(partnerId)
+                  .get();
+              partnerData = userDoc.data();
+            }
 
-        matches.add(
-          MatchModel.fromFirestore(
-            matchDoc: doc,
-            currentUid: currentUid,
-            partnerData: partnerData,
-          ),
-        );
-      }
+            matches.add(
+              MatchModel.fromFirestore(
+                matchDoc: doc,
+                currentUid: currentUid,
+                partnerData: partnerData,
+              ),
+            );
+          }
 
-      matches.sort((a, b) {
-        final timeA = a.lastMessageAt ?? a.createdAt ?? DateTime(2000);
-        final timeB = b.lastMessageAt ?? b.createdAt ?? DateTime(2000);
-        return timeB.compareTo(timeA);
-      });
+          matches.sort((a, b) {
+            final timeA = a.lastMessageAt ?? a.createdAt ?? DateTime(2000);
+            final timeB = b.lastMessageAt ?? b.createdAt ?? DateTime(2000);
+            return timeB.compareTo(timeA);
+          });
 
-      return matches;
-    });
+          return matches;
+        });
   }
 
   Stream<List<MessageModel>> getMessagesStream(String matchId) {
@@ -59,9 +63,9 @@ class ChatRepository {
         .collection('messages')
         .orderBy('createdAt', descending: false)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MessageModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs.map(MessageModel.fromFirestore).toList(),
+        );
   }
 
   Future<void> sendMessage({
@@ -87,7 +91,7 @@ class ChatRepository {
       'senderId': senderId,
       'text': trimmed,
       'type': type,
-      if (imageBase64 != null) 'imageBase64': imageBase64,
+      'imageBase64': ?imageBase64,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
@@ -96,7 +100,7 @@ class ChatRepository {
       'lastMessageAt': FieldValue.serverTimestamp(),
     });
 
-    if (partnerId.isNotEmpty) {
+    if (partnerId.startsWith('seed_user_')) {
       Timer(const Duration(seconds: 2), () async {
         final replyText = _generateAutoReply(trimmed, type);
 

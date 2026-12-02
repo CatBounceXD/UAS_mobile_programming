@@ -6,14 +6,12 @@ import '../models/discover_user_model.dart';
 class DiscoverProfileCard extends StatelessWidget {
   final DiscoverUserModel profile;
   final VoidCallback onToggleLike;
-  final VoidCallback onSuperSwipe;
   final VoidCallback? onTap;
 
   const DiscoverProfileCard({
     super.key,
     required this.profile,
     required this.onToggleLike,
-    required this.onSuperSwipe,
     this.onTap,
   });
 
@@ -88,21 +86,6 @@ class DiscoverProfileCard extends StatelessWidget {
                         }).toList(),
                       ),
                     ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: IconButton(
-                      onPressed: onSuperSwipe,
-                      tooltip: 'SuperSwipe',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white,
-                      ),
-                      icon: const Icon(
-                        Icons.star,
-                        color: Color(0xFFFFC107),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

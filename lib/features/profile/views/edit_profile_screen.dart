@@ -1,58 +1,25 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:uas/core/services/photo_helper.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
 import 'package:uas/features/profile/data/models/user_models.dart';
 import 'package:uas/features/profile/data/onboarding_templates.dart';
+import 'package:uas/features/profile/views/profile_screen.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
-  final UserModel user;
-
-  const EditProfileScreen({
-    required this.user,
-    super.key,
-  });
+  const EditProfileScreen({super.key});
 
   @override
   ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _photoHelper = PhotoHelper();
-
-  late final TextEditingController _nameController;
-  late final TextEditingController _occupationController;
-  late final TextEditingController _educationController;
-  late final TextEditingController _bioController;
-  final TextEditingController _customInterestController =
-      TextEditingController();
-
-  late String _gender;
-  late bool _showGender;
-  late String _interestedIn;
-  late List<String> _lookingFor;
-  int? _heightCm;
-  late List<String> _interests;
-  late String _favInterest;
-
-  String? _drinking;
-  String? _smoking;
-  String? _haveKids;
-  String? _kidsPlan;
-  String? _religion;
-  String? _politics;
-
-  late List<Map<String, String>> _prompts;
-  late List<String> _photos;
-
-  bool _isSaving = false;
-  bool _isUploadingPhoto = false;
-
-  static const List<String> _defaultInterestOptions = [
+  static const List<String> _defaultInterestChoices = [
     'Kopi',
     'Musik',
     'Film',
@@ -61,238 +28,159 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     'Traveling',
     'Fitness',
     'Fotografi',
-    'Seni & Museum',
-    'Hiking',
     'Membaca',
-    'Memasak',
+    'Seni & Desain',
     'Badminton',
-    'Kucing & Hewan',
+    'Konser',
   ];
 
-  static const List<Map<String, String>> _promptQuestionBank = [
-    {
-      'section': 'Tentang aku',
-      'question': 'Hari Minggu idealku adalah...',
-    },
-    {
-      'section': 'Tentang aku',
-      'question': 'Dua kebenaran dan satu kebohongan',
-    },
-    {
-      'section': 'Tentang aku',
-      'question': 'Hal sederhana yang langsung bikin hariku senang...',
-    },
-    {
-      'section': 'Kencan ideal',
-      'question': 'Ide kencan pertama impianku...',
-    },
-    {
-      'section': 'Yang aku cari',
-      'question': 'Green flag terbesar buatku adalah...',
-    },
-    {
-      'section': 'Seru-seruan',
-      'question': 'Makanan yang nggak pernah bikin bosan...',
-    },
+  static const List<String> _defaultPromptQuestions = [
+    'Akhir pekan ideal buatku adalah...',
+    'Hal sederhana yang bikin aku bahagia...',
+    'Kita bakal cocok kalau kamu suka...',
+    'Fakta unik tentang aku...',
+    'Tempat nongkrong favoritku...',
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    final u = widget.user;
-    _nameController = TextEditingController(text: u.name);
-    _occupationController = TextEditingController(text: u.occupation);
-    _educationController = TextEditingController(
-      text: u.aboutYou['Pendidikan']?.toString() ?? '',
-    );
-    _bioController = TextEditingController(text: u.bio);
+  static const Map<String, List<String>> _aboutYouOptions = {
+    'Pendidikan': [
+      'SMA / Sederajat',
+      'Diploma (D3/D4)',
+      'Sarjana (S1)',
+      'Pascasarjana (S2/S3)',
+    ],
+    'Olahraga': [
+      'Sering',
+      'Kadang-kadang',
+      'Jarang',
+    ],
+    'Merokok': [
+      'Tidak merokok',
+      'Kadang-kadang',
+      'Perokok aktif',
+    ],
+    'Minum alkohol': [
+      'Tidak minum',
+      'Sesekali saja',
+      'Sering',
+    ],
+  };
 
-    _gender = u.gender.isNotEmpty ? u.gender : 'Female';
-    _showGender = u.aboutYou['showGender'] != false;
-    _interestedIn = u.interestedIn.isNotEmpty ? u.interestedIn : 'Everyone';
+  final ImagePicker _picker = ImagePicker();
+  late final TextEditingController _nameController;
+  late final TextEditingController _occupationController;
+  late final TextEditingController _bioController;
+  late final ValueNotifier<int> _ageNotifier;
 
-    _lookingFor = u.datingGoals
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
+  bool _initialized = false;
+  bool _isSaving = false;
+  late DateTime _baseDob;
+  late List<String> _photos;
+  late List<String> _interests;
+  late String _favInterest;
+  late String _datingGoals;
+  late List<Map<String, String>> _prompts;
+  late Map<String, dynamic> _aboutYou;
+  late Map<String, dynamic> _moreAboutYou;
 
-    final rawHeight = u.aboutYou['Tinggi badan']?.toString() ?? '';
-    final digits = rawHeight.replaceAll(RegExp(r'[^0-9]'), '');
-    _heightCm = digits.isNotEmpty ? int.tryParse(digits) : null;
-
-    _interests = List<String>.from(u.interests);
-    _favInterest = u.favInterest.isNotEmpty
-        ? u.favInterest
-        : (_interests.isNotEmpty ? _interests.first : '');
-
-    _drinking = u.moreAboutYou['Minum alkohol']?.toString();
-    _smoking = u.moreAboutYou['Merokok']?.toString();
-    _haveKids = u.moreAboutYou['Status anak']?.toString();
-    _kidsPlan = u.moreAboutYou['Rencana anak']?.toString();
-    _religion = u.moreAboutYou['Agama']?.toString();
-    _politics = u.moreAboutYou['Pandangan politik']?.toString();
-
-    _prompts = u.prompts.map(Map<String, String>.from).toList();
-    _photos = List<String>.from(u.photos);
+  void _initFromUser(UserModel user) {
+    if (_initialized) return;
+    _initialized = true;
+    _nameController = TextEditingController(text: user.name);
+    _occupationController = TextEditingController(text: user.occupation);
+    _bioController = TextEditingController(text: user.bio);
+    _baseDob = user.dob;
+    _ageNotifier = ValueNotifier<int>(user.age.clamp(18, 60));
+    _photos = List<String>.from(user.photos);
+    _interests = List<String>.from(user.interests);
+    _favInterest = user.favInterest;
+    _datingGoals = user.datingGoals;
+    _prompts = user.prompts.map(Map<String, String>.from).toList();
+    _aboutYou = Map<String, dynamic>.from(user.aboutYou);
+    _moreAboutYou = Map<String, dynamic>.from(user.moreAboutYou);
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _occupationController.dispose();
-    _educationController.dispose();
-    _bioController.dispose();
-    _customInterestController.dispose();
+    if (_initialized) {
+      _nameController.dispose();
+      _occupationController.dispose();
+      _bioController.dispose();
+      _ageNotifier.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _addPhoto() async {
-    if (_photos.length >= 6 || _isUploadingPhoto) return;
+  DateTime _computeDobFromAge(int targetAge) {
+    final now = DateTime.now();
+    final targetYear = now.year - targetAge;
+    return DateTime(targetYear, _baseDob.month, _baseDob.day);
+  }
 
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (BuildContext ctx) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(
-                  Icons.photo_library_outlined,
-                  color: AppColors.primaryPink,
-                ),
-                title: const Text('Pilih dari Galeri'),
-                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.camera_alt_outlined,
-                  color: AppColors.primaryPink,
-                ),
-                title: const Text('Ambil Foto Kamera'),
-                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (source == null) return;
-
-    setState(() => _isUploadingPhoto = true);
+  Future<void> _pickPhotoAtSlot(int slotIndex) async {
     try {
-      final base64Photo = await _photoHelper.pickCompressedBase64(
-        source: source,
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 900,
+        imageQuality: 78,
       );
-      if (base64Photo != null && mounted) {
-        setState(() => _photos = [..._photos, base64Photo]);
-      }
+      if (picked == null || !mounted) return;
+
+      final bytes = await picked.readAsBytes();
+      final base64Str = base64Encode(bytes);
+
+      setState(() {
+        if (slotIndex < _photos.length) {
+          _photos[slotIndex] = base64Str;
+        } else {
+          _photos.add(base64Str);
+        }
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal mengunggah foto: $e')),
+          SnackBar(content: Text('Gagal memilih foto: $e')),
         );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isUploadingPhoto = false);
       }
     }
   }
 
-  void _setAsMainPhoto(int index) {
+  void _removePhotoAt(int index) {
+    if (index < 0 || index >= _photos.length) return;
+    setState(() {
+      _photos.removeAt(index);
+    });
+  }
+
+  void _setAsPrimaryPhoto(int index) {
     if (index <= 0 || index >= _photos.length) return;
     setState(() {
-      final selected = _photos[index];
-      _photos.removeAt(index);
+      final selected = _photos.removeAt(index);
       _photos.insert(0, selected);
     });
-  }
-
-  void _removePhoto(int index) {
-    if (_photos.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Minimal harus ada 1 foto utama di profil.'),
-        ),
-      );
-      return;
-    }
-    setState(() => _photos.removeAt(index));
-  }
-
-  void _toggleLookingFor(String option) {
-    setState(() {
-      if (_lookingFor.contains(option)) {
-        _lookingFor.remove(option);
-      } else if (_lookingFor.length < 2) {
-        _lookingFor.add(option);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Maksimal pilih 2 tujuan hubungan.'),
-          ),
-        );
-      }
-    });
-  }
-
-  void _toggleInterest(String interest) {
-    setState(() {
-      if (_interests.contains(interest)) {
-        _interests.remove(interest);
-        if (_favInterest == interest) {
-          _favInterest = _interests.isNotEmpty ? _interests.first : '';
-        }
-      } else if (_interests.length < 8) {
-        _interests.add(interest);
-        if (_favInterest.isEmpty) {
-          _favInterest = interest;
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Maksimal pilih 8 minat.'),
-          ),
-        );
-      }
-    });
-  }
-
-  void _addCustomInterest() {
-    final value = _customInterestController.text.trim();
-    if (value.isEmpty) return;
-    _customInterestController.clear();
-    if (!_interests.contains(value)) {
-      _toggleInterest(value);
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Foto utama berhasil diperbarui.')),
+    );
   }
 
   Future<void> _openPromptEditor({int? editIndex}) async {
     final existing = editIndex != null ? _prompts[editIndex] : null;
     var selectedQuestion =
-        existing?['question'] ?? _promptQuestionBank.first['question']!;
-    var selectedSection =
-        existing?['section'] ?? _promptQuestionBank.first['section']!;
+        existing?['question'] ?? _defaultPromptQuestions.first;
     final answerController = TextEditingController(
       text: existing?['answer'] ?? '',
     );
 
-    final savedPrompt = await showModalBottomSheet<Map<String, String>>(
+    final result = await showModalBottomSheet<Map<String, String>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (BuildContext sheetContext) {
+      builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setModalState) {
+          builder: (ctx, setSheetState) {
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -300,117 +188,83 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 20,
                 MediaQuery.of(ctx).viewInsets.bottom + 20,
               ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      editIndex == null
-                          ? 'Tambah Prompt Profil'
-                          : 'Ubah Prompt',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.darkText,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Prompt Profil',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.darkText,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        _defaultPromptQuestions.contains(selectedQuestion)
+                        ? selectedQuestion
+                        : _defaultPromptQuestions.first,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: AppColors.backgroundLight,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Pilih pertanyaan',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.mutedText,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue:
-                          _promptQuestionBank.any(
-                            (item) => item['question'] == selectedQuestion,
-                          )
-                          ? selectedQuestion
-                          : _promptQuestionBank.first['question'],
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: Colors.grey.shade100,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      items: _promptQuestionBank.map((item) {
-                        return DropdownMenuItem<String>(
-                          value: item['question']!,
-                          child: Text(
-                            item['question']!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14),
+                    items: _defaultPromptQuestions
+                        .map(
+                          (q) => DropdownMenuItem(
+                            value: q,
+                            child: Text(q, overflow: TextOverflow.ellipsis),
                           ),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val == null) return;
-                        final found = _promptQuestionBank.firstWhere(
-                          (item) => item['question'] == val,
-                          orElse: () => _promptQuestionBank.first,
-                        );
-                        setModalState(() {
-                          selectedQuestion = found['question']!;
-                          selectedSection = found['section']!;
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setSheetState(() => selectedQuestion = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: answerController,
+                    maxLines: 3,
+                    maxLength: 140,
+                    decoration: InputDecoration(
+                      hintText: 'Tulis jawaban menarikmu...',
+                      filled: true,
+                      fillColor: AppColors.backgroundLight,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final ans = answerController.text.trim();
+                        if (ans.isEmpty) return;
+                        Navigator.of(ctx).pop({
+                          'question': selectedQuestion,
+                          'answer': ans,
                         });
                       },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Jawabanmu',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.mutedText,
+                      style: ElevatedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        'Simpan Prompt',
+                        style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: answerController,
-                      maxLines: 3,
-                      maxLength: 180,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: 'Tulis jawaban yang mencerminkan dirimu...',
-                        filled: true,
-                        fillColor: Colors.grey.shade100,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          final answer = answerController.text.trim();
-                          if (answer.isEmpty) return;
-                          Navigator.of(sheetContext).pop({
-                            'section': selectedSection,
-                            'question': selectedQuestion,
-                            'answer': answer,
-                          });
-                        },
-                        child: const Text(
-                          'Simpan Prompt',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
           },
@@ -418,97 +272,114 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       },
     );
 
-    answerController.dispose();
-
-    if (savedPrompt != null && mounted) {
+    if (result != null && mounted) {
       setState(() {
         if (editIndex != null) {
-          _prompts[editIndex] = savedPrompt;
+          _prompts[editIndex] = result;
         } else if (_prompts.length < 3) {
-          _prompts.add(savedPrompt);
+          _prompts.add(result);
         }
       });
     }
   }
 
-  Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_photos.isEmpty) {
+  Future<void> _selectOptionBottomSheet({
+    required String title,
+    required List<String> options,
+    required String currentValue,
+    required ValueChanged<String> onSelected,
+  }) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkText,
+                  ),
+                ),
+              ),
+              ...options.map(
+                (opt) => ListTile(
+                  title: Text(
+                    opt,
+                    style: TextStyle(
+                      fontWeight: opt == currentValue
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                      color: opt == currentValue
+                          ? AppColors.primaryPink
+                          : AppColors.darkText,
+                    ),
+                  ),
+                  trailing: opt == currentValue
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: AppColors.primaryPink,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(ctx).pop(opt),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (chosen != null) {
+      onSelected(chosen);
+    }
+  }
+
+  Future<void> _saveProfile(UserModel originalUser) async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unggah minimal 1 foto profil.')),
+        const SnackBar(content: Text('Nama tidak boleh kosong.')),
       );
       return;
     }
 
     setState(() => _isSaving = true);
+
     try {
-      final joinedGoals = _lookingFor.join(', ');
+      final updatedDob = _computeDobFromAge(_ageNotifier.value);
+      final validFav = _interests.contains(_favInterest) ? _favInterest : '';
 
-      final updatedAboutYou = <String, dynamic>{
-        'showGender': _showGender,
-      };
-      if (joinedGoals.isNotEmpty) {
-        updatedAboutYou['Tujuan hubungan'] = joinedGoals;
-      }
-      if (_heightCm != null) {
-        updatedAboutYou['Tinggi badan'] = '$_heightCm cm';
-      }
-      final educationText = _educationController.text.trim();
-      if (educationText.isNotEmpty) {
-        updatedAboutYou['Pendidikan'] = educationText;
-      }
-
-      final updatedMoreAboutYou = <String, dynamic>{};
-      if (_drinking != null && _drinking!.isNotEmpty) {
-        updatedMoreAboutYou['Minum alkohol'] = _drinking;
-      }
-      if (_smoking != null && _smoking!.isNotEmpty) {
-        updatedMoreAboutYou['Merokok'] = _smoking;
-      }
-      if (_haveKids != null && _haveKids!.isNotEmpty) {
-        updatedMoreAboutYou['Status anak'] = _haveKids;
-      }
-      if (_kidsPlan != null && _kidsPlan!.isNotEmpty) {
-        updatedMoreAboutYou['Rencana anak'] = _kidsPlan;
-      }
-      if (_religion != null && _religion!.isNotEmpty) {
-        updatedMoreAboutYou['Agama'] = _religion;
-      }
-      if (_politics != null && _politics!.isNotEmpty) {
-        updatedMoreAboutYou['Pandangan politik'] = _politics;
-      }
-
-      final updatedUser = UserModel(
-        uid: widget.user.uid,
-        email: widget.user.email,
-        name: _nameController.text.trim(),
-        gender: _gender,
-        interestedIn: _interestedIn,
-        datingGoals: joinedGoals,
-        dob: widget.user.dob,
-        photos: _photos,
-        isVerified: widget.user.isVerified,
-        onboardingCompleted: true,
-        occupation: _occupationController.text.trim(),
-        distanceKm: widget.user.distanceKm,
-        bio: _bioController.text.trim(),
-        interests: _interests,
-        favInterest: _interests.contains(_favInterest)
-            ? _favInterest
-            : (_interests.isNotEmpty ? _interests.first : ''),
-        causes: widget.user.causes,
-        qualities: widget.user.qualities,
-        languages: widget.user.languages,
-        prompts: _prompts,
-        aboutYou: updatedAboutYou,
-        moreAboutYou: updatedMoreAboutYou,
-      );
-
-      await ref.read(authRepositoryProvider).saveUserProfile(updatedUser);
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(originalUser.uid)
+          .set(
+            {
+              'name': name,
+              'occupation': _occupationController.text.trim(),
+              'bio': _bioController.text.trim(),
+              'dob': Timestamp.fromDate(updatedDob),
+              'photos': _photos,
+              'interests': _interests,
+              'favInterest': validFav,
+              'datingGoals': _datingGoals,
+              'prompts': _prompts,
+              'aboutYou': _aboutYou,
+              'moreAboutYou': _moreAboutYou,
+            },
+            SetOptions(merge: true),
+          );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Perubahan profil berhasil disimpan.')),
+          const SnackBar(content: Text('Perubahan profil berhasil disimpan!')),
         );
         Navigator.of(context).pop();
       }
@@ -519,583 +390,665 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final allSelectableInterests = <String>{
-      ..._defaultInterestOptions,
+    final user = ref.watch(currentUserProfileProvider).value;
+
+    if (user == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primaryPink),
+        ),
+      );
+    }
+
+    _initFromUser(user);
+
+    final draftUser = UserModel(
+      uid: user.uid,
+      name: _nameController.text.trim().isEmpty
+          ? user.name
+          : _nameController.text.trim(),
+      gender: user.gender,
+      dob: _computeDobFromAge(_ageNotifier.value),
+      photos: _photos,
+      email: user.email,
+      interestedIn: user.interestedIn,
+      datingGoals: _datingGoals,
+      isVerified: user.isVerified,
+      onboardingCompleted: user.onboardingCompleted,
+      occupation: _occupationController.text.trim(),
+      interests: _interests,
+      favInterest: _favInterest,
+      prompts: _prompts,
+      bio: _bioController.text.trim(),
+      aboutYou: _aboutYou,
+      moreAboutYou: _moreAboutYou,
+    );
+    final completionPercent = calculateProfileCompletion(draftUser);
+
+    final allInterests = <String>{
+      ..._defaultInterestChoices,
       ..._interests,
     }.toList();
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
+        backgroundColor: AppColors.backgroundLight,
+        elevation: 0,
         title: const Text(
           'Edit Profil',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.darkText,
+          ),
         ),
         actions: [
-          TextButton(
-            onPressed: _isSaving ? null : _saveProfile,
-            child: _isSaving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primaryPink,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton(
+              onPressed: _isSaving ? null : () => _saveProfile(user),
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AppColors.primaryPink,
+                      ),
+                    )
+                  : const Text(
+                      'Simpan',
+                      style: TextStyle(
+                        color: AppColors.primaryPink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  )
-                : const Text(
-                    'Simpan',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryPink,
-                    ),
-                  ),
+            ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
-          children: [
-            _buildSectionTitle('Foto Profil (Maksimal 6)'),
-            const SizedBox(height: 4),
-            const Text(
-              'Ketuk foto lain untuk menjadikannya foto utama.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.mutedText),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+        children: [
+          _EditSectionCard(
+            title: 'Kekuatan Profil',
+            trailing: Text(
+              '$completionPercent% lengkap',
+              style: const TextStyle(
+                color: AppColors.primaryPink,
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+              ),
             ),
-            const SizedBox(height: 12),
-            if (_isUploadingPhoto)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: LinearProgressIndicator(
-                  color: AppColors.primaryPink,
-                  backgroundColor: AppColors.softPink,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: completionPercent / 100,
+                minHeight: 7,
+                backgroundColor: AppColors.softPink,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.primaryPink,
                 ),
               ),
-            GridView.builder(
+            ),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Foto Profil',
+            subtitle: 'Ketuk + untuk menambah foto, atau ketuk foto lain untuk menjadikannya foto utama.',
+            child: GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: 6,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
-                crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
                 childAspectRatio: 0.78,
               ),
-              itemBuilder: (BuildContext context, int index) {
+              itemBuilder: (context, index) {
                 final hasPhoto = index < _photos.length;
-                if (hasPhoto) {
-                  return GestureDetector(
-                    onTap: index == 0 ? null : () => _setAsMainPhoto(index),
-                    child: Stack(
-                      fit: StackFit.expand,
+                return _BumblePhotoSlot(
+                  index: index,
+                  photoData: hasPhoto ? _photos[index] : null,
+                  fallbackName: user.name,
+                  onTap: () {
+                    if (!hasPhoto) {
+                      _pickPhotoAtSlot(index);
+                    } else if (index > 0) {
+                      _setAsPrimaryPhoto(index);
+                    } else {
+                      _pickPhotoAtSlot(0);
+                    }
+                  },
+                  onDelete: hasPhoto ? () => _removePhotoAt(index) : null,
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Identitas & Usia',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _nameController,
+                  decoration: InputDecoration(
+                    labelText: 'Nama Panggilan',
+                    filled: true,
+                    fillColor: AppColors.backgroundLight,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _occupationController,
+                  decoration: InputDecoration(
+                    labelText: 'Pekerjaan / Jurusan Kuliah',
+                    filled: true,
+                    fillColor: AppColors.backgroundLight,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<int>(
+                  valueListenable: _ageNotifier,
+                  builder: (context, ageValue, _) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ProfilePhotoWidget(
-                          photos: [_photos[index]],
-                          fallbackName: 'U',
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        Positioned(
-                          left: 6,
-                          bottom: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: index == 0
-                                  ? AppColors.primaryPink
-                                  : Colors.black.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              index == 0 ? 'Utama' : 'Jadikan Utama',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Usia',
+                              style: TextStyle(
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
+                                color: AppColors.darkText,
                               ),
+                            ),
+                            Text(
+                              '$ageValue tahun',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryPink,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: ageValue.toDouble(),
+                          min: 18,
+                          max: 60,
+                          divisions: 42,
+                          activeColor: AppColors.primaryPink,
+                          inactiveColor: AppColors.softPink,
+                          onChanged: (double val) {
+                            _ageNotifier.value = val.round();
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Tentang Aku (Bio)',
+            child: TextField(
+              controller: _bioController,
+              maxLines: 3,
+              maxLength: 220,
+              decoration: InputDecoration(
+                hintText:
+                    'Ceritakan sedikit tentang kepribadian atau hobimu...',
+                filled: true,
+                fillColor: AppColors.backgroundLight,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Minat & Minat Favorit',
+            subtitle: 'Pilih minatmu, lalu ketuk minat terpilih untuk menjadikannya favorit (★).',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_interests.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _interests.map((item) {
+                      final isFav = item == _favInterest;
+                      return ActionChip(
+                        avatar: Icon(
+                          isFav
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 17,
+                          color: isFav ? Colors.white : AppColors.primaryPink,
+                        ),
+                        label: Text(isFav ? '$item (Favorit)' : item),
+                        backgroundColor: isFav
+                            ? AppColors.primaryPink
+                            : AppColors.softPink,
+                        labelStyle: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isFav ? Colors.white : AppColors.primaryPink,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _favInterest = isFav ? '' : item;
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const Divider(height: 20),
+                ],
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: allInterests.map((interest) {
+                    final selected = _interests.contains(interest);
+                    return FilterChip(
+                      label: Text(interest),
+                      selected: selected,
+                      selectedColor: AppColors.softPink,
+                      checkmarkColor: AppColors.primaryPink,
+                      labelStyle: TextStyle(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected
+                            ? AppColors.primaryPink
+                            : AppColors.darkText,
+                      ),
+                      onSelected: (bool val) {
+                        setState(() {
+                          if (val) {
+                            _interests.add(interest);
+                          } else {
+                            _interests.remove(interest);
+                            if (_favInterest == interest) _favInterest = '';
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Prompt Profil (${_prompts.length}/3)',
+            child: Column(
+              children: [
+                ..._prompts.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final prompt = entry.value;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundLight,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.softPink),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _openPromptEditor(editIndex: idx),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  prompt['question'] ?? '',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryPink,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  prompt['answer'] ?? '',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.darkText,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: GestureDetector(
-                            onTap: () => _removePhoto(index),
-                            child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: const BoxDecoration(
-                                color: Colors.black87,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                            ),
+                        IconButton(
+                          onPressed: () {
+                            setState(() => _prompts.removeAt(idx));
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.mutedText,
                           ),
                         ),
                       ],
                     ),
                   );
-                }
-
-                return GestureDetector(
-                  onTap: _isUploadingPhoto ? null : _addPhoto,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.softPink.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.primaryPink.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.add_circle_outline_rounded,
-                      color: AppColors.primaryPink,
-                      size: 28,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-            _buildSectionTitle('Identitas & Bio'),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _nameController,
-              textCapitalization: TextCapitalization.words,
-              decoration: _inputDecoration('Nama panggilan'),
-              validator: (val) => (val == null || val.trim().isEmpty)
-                  ? 'Nama tidak boleh kosong'
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _bioController,
-              maxLines: 3,
-              maxLength: 250,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: _inputDecoration(
-                'Bio singkat tentang dirimu...',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _occupationController,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: _inputDecoration('Pekerjaan / Jurusan kuliah'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _educationController,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: _inputDecoration(
-                'Pendidikan (contoh: S1 Informatika)',
-              ),
-            ),
-            const SizedBox(height: 16),
-            _buildSubLabel('Gender'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: OnboardingTemplates.genderOptions.entries.map((entry) {
-                final selected = _gender == entry.key;
-                return ChoiceChip(
-                  label: Text(entry.value),
-                  selected: selected,
-                  selectedColor: AppColors.softPink,
-                  checkmarkColor: AppColors.primaryPink,
-                  onSelected: (_) => setState(() => _gender = entry.key),
-                );
-              }).toList(),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: AppColors.primaryPink,
-              title: const Text(
-                'Tampilkan gender di profil',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-              value: _showGender,
-              onChanged: (val) => setState(() => _showGender = val),
-            ),
-            const SizedBox(height: 8),
-            _buildSubLabel('Siapa yang ingin kamu temui?'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children:
-                  {
-                    'Everyone': 'Semua orang',
-                    ...OnboardingTemplates.interestedInOptions,
-                  }.entries.map((entry) {
-                    final selected = _interestedIn == entry.key;
-                    return ChoiceChip(
-                      label: Text(entry.value),
-                      selected: selected,
-                      selectedColor: AppColors.softPink,
-                      checkmarkColor: AppColors.primaryPink,
-                      onSelected: (_) =>
-                          setState(() => _interestedIn = entry.key),
-                    );
-                  }).toList(),
-            ),
-            const SizedBox(height: 24),
-            _buildSectionTitle('Tujuan Hubungan (Maks. 2)'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: OnboardingTemplates.lookingForOptions.map((goal) {
-                final selected = _lookingFor.contains(goal);
-                return FilterChip(
-                  label: Text(goal),
-                  selected: selected,
-                  selectedColor: AppColors.softPink,
-                  checkmarkColor: AppColors.primaryPink,
-                  onSelected: (_) => _toggleLookingFor(goal),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
-            _buildSectionTitle('Tinggi Badan'),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _heightCm != null ? '$_heightCm cm' : 'Belum diatur',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primaryPink,
-                        ),
-                      ),
-                      if (_heightCm != null)
-                        TextButton(
-                          onPressed: () => setState(() => _heightCm = null),
-                          child: const Text('Hapus'),
-                        ),
-                    ],
-                  ),
-                  Slider(
-                    value: (_heightCm ?? 165).toDouble(),
-                    min: 140,
-                    max: 210,
-                    divisions: 70,
-                    activeColor: AppColors.primaryPink,
-                    onChanged: (val) => setState(() => _heightCm = val.round()),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildSectionTitle('Minat & Hobi (Maks. 8)'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: allSelectableInterests.map((interest) {
-                final selected = _interests.contains(interest);
-                final isFav = selected && _favInterest == interest;
-                return FilterChip(
-                  label: Text(isFav ? '★ $interest' : interest),
-                  selected: selected,
-                  selectedColor: AppColors.softPink,
-                  checkmarkColor: AppColors.primaryPink,
-                  onSelected: (_) => _toggleInterest(interest),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _customInterestController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: _inputDecoration('Tambah minat lainnya...'),
-                    onSubmitted: (_) => _addCustomInterest(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _addCustomInterest,
-                  child: const Text('Tambah'),
-                ),
-              ],
-            ),
-            if (_interests.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _buildSubLabel('Minat favorit utama'),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: _interests.contains(_favInterest)
-                    ? _favInterest
-                    : _interests.first,
-                decoration: _inputDecoration('Pilih minat favorit'),
-                items: _interests
-                    .map(
-                      (item) => DropdownMenuItem<String>(
-                        value: item,
-                        child: Text(item),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _favInterest = val);
-                  }
-                },
-              ),
-            ],
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _buildSectionTitle('Prompt Profil (${_prompts.length}/3)'),
+                }),
                 if (_prompts.length < 3)
-                  TextButton.icon(
-                    onPressed: _openPromptEditor,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Tambah'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.primaryPink,
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _openPromptEditor,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primaryPink,
+                        side: const BorderSide(color: AppColors.primaryPink),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text(
+                        'Tambah Prompt',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            if (_prompts.isEmpty)
-              const Text(
-                'Belum ada prompt profil. Tambahkan hingga 3 prompt supaya obrolan lebih seru!',
-                style: TextStyle(fontSize: 13.5, color: AppColors.mutedText),
-              )
-            else
-              ...List.generate(_prompts.length, (index) {
-                final p = _prompts[index];
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.softPink),
+          ),
+          const SizedBox(height: 14),
+          _EditSectionCard(
+            title: 'Info Dasar & Gaya Hidup',
+            child: Column(
+              children: [
+                _BumbleIconRow(
+                  icon: Icons.favorite_outline_rounded,
+                  label: 'Tujuan hubungan',
+                  value: _datingGoals.isNotEmpty ? _datingGoals : 'Pilih',
+                  onTap: () => _selectOptionBottomSheet(
+                    title: 'Tujuan Hubungan',
+                    options: OnboardingTemplates.lookingForOptions,
+                    currentValue: _datingGoals,
+                    onSelected: (val) => setState(() => _datingGoals = val),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                ..._aboutYouOptions.entries.map((entry) {
+                  final current = _aboutYou[entry.key]?.toString() ?? '';
+                  return Column(
                     children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _openPromptEditor(editIndex: index),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p['question'] ?? '',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryPink,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                p['answer'] ?? '',
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () =>
-                            setState(() => _prompts.removeAt(index)),
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          size: 20,
-                          color: Colors.redAccent,
+                      const Divider(height: 12),
+                      _BumbleIconRow(
+                        icon: _iconForField(entry.key),
+                        label: entry.key,
+                        value: current.isNotEmpty ? current : 'Pilih',
+                        onTap: () => _selectOptionBottomSheet(
+                          title: entry.key,
+                          options: entry.value,
+                          currentValue: current,
+                          onSelected: (val) {
+                            setState(() {
+                              _aboutYou[entry.key] = val;
+                            });
+                          },
                         ),
                       ),
                     ],
-                  ),
-                );
-              }),
-            const SizedBox(height: 24),
-            _buildSectionTitle('Gaya Hidup & Nilai Hidup'),
-            const SizedBox(height: 12),
-            _buildChipSelector(
-              label: '🍷 Minum alkohol',
-              options: OnboardingTemplates.drinkingOptions,
-              selected: _drinking,
-              onChanged: (val) => setState(() => _drinking = val),
+                  );
+                }),
+              ],
             ),
-            const SizedBox(height: 14),
-            _buildChipSelector(
-              label: '🚬 Merokok',
-              options: OnboardingTemplates.smokingOptions,
-              selected: _smoking,
-              onChanged: (val) => setState(() => _smoking = val),
-            ),
-            const SizedBox(height: 14),
-            _buildChipSelector(
-              label: '👶 Status anak',
-              options: OnboardingTemplates.haveKidsOptions,
-              selected: _haveKids,
-              onChanged: (val) => setState(() => _haveKids = val),
-            ),
-            const SizedBox(height: 14),
-            _buildChipSelector(
-              label: '🍼 Rencana memiliki anak',
-              options: OnboardingTemplates.kidsPlanOptions,
-              selected: _kidsPlan,
-              onChanged: (val) => setState(() => _kidsPlan = val),
-            ),
-            const SizedBox(height: 14),
-            _buildChipSelector(
-              label: '🙏 Agama / Kepercayaan',
-              options: OnboardingTemplates.religionOptions,
-              selected: _religion,
-              onChanged: (val) => setState(() => _religion = val),
-            ),
-            const SizedBox(height: 14),
-            _buildChipSelector(
-              label: '🏛️ Pandangan politik',
-              options: OnboardingTemplates.politicsOptions,
-              selected: _politics,
-              onChanged: (val) => setState(() => _politics = val),
-            ),
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _saveProfile,
-                style: ElevatedButton.styleFrom(
-                  shape: const StadiumBorder(),
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text(
-                        'Simpan Perubahan',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _iconForField(String key) {
+    switch (key) {
+      case 'Pendidikan':
+        return Icons.school_outlined;
+      case 'Olahraga':
+        return Icons.fitness_center_outlined;
+      case 'Merokok':
+        return Icons.smoking_rooms_outlined;
+      case 'Minum alkohol':
+        return Icons.local_bar_outlined;
+      default:
+        return Icons.info_outline_rounded;
+    }
+  }
+}
+
+class _BumblePhotoSlot extends StatelessWidget {
+  final int index;
+  final String? photoData;
+  final String fallbackName;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+
+  const _BumblePhotoSlot({
+    required this.index,
+    required this.photoData,
+    required this.fallbackName,
+    required this.onTap,
+    this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPrimary = index == 0;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.softPink.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isPrimary
+                    ? AppColors.primaryPink
+                    : AppColors.primaryPink.withValues(alpha: 0.35),
+                width: isPrimary ? 1.8 : 1.2,
               ),
+            ),
+            child: photoData != null
+                ? ProfilePhotoWidget(
+                    photos: [photoData!],
+                    fallbackName: fallbackName,
+                    borderRadius: BorderRadius.circular(12.5),
+                  )
+                : const Center(
+                    child: Icon(
+                      Icons.add_rounded,
+                      size: 28,
+                      color: AppColors.primaryPink,
+                    ),
+                  ),
+          ),
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+              decoration: BoxDecoration(
+                color: isPrimary
+                    ? AppColors.primaryPink
+                    : Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                isPrimary ? 'Utama' : '${index + 1}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          if (onDelete != null)
+            Positioned(
+              top: 5,
+              right: 5,
+              child: GestureDetector(
+                onTap: onDelete,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditSectionCard extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget child;
+
+  const _EditSectionCard({
+    required this.title,
+    required this.child,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.softPink, width: 1.3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkText,
+                  ),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle!,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.mutedText,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _BumbleIconRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  const _BumbleIconRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: AppColors.primaryPink),
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkText,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: value == 'Pilih'
+                    ? AppColors.mutedText
+                    : AppColors.primaryPink,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: AppColors.mutedText,
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w800,
-        color: AppColors.darkText,
-      ),
-    );
-  }
-
-  Widget _buildSubLabel(String label) {
-    return Text(
-      label,
-      style: const TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        color: AppColors.darkText,
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.primaryPink, width: 1.5),
-      ),
-    );
-  }
-
-  Widget _buildChipSelector({
-    required String label,
-    required List<String> options,
-    required String? selected,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSubLabel(label),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options.map((opt) {
-            final isSelected = selected == opt;
-            return ChoiceChip(
-              label: Text(opt),
-              selected: isSelected,
-              selectedColor: AppColors.softPink,
-              checkmarkColor: AppColors.primaryPink,
-              onSelected: (val) => onChanged(val ? opt : null),
-            );
-          }).toList(),
-        ),
-      ],
     );
   }
 }

@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/services/match_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
-import 'package:uas/core/widgets/profile_photo_widget.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
+import 'package:uas/features/chat/repositories/chat_repository.dart';
 import 'package:uas/features/profile/data/models/user_models.dart';
+import 'package:uas/features/swipe/widgets/swipe_card_widgets.dart';
+import 'package:uas/features/swipe/widgets/swipe_filter_sheet.dart';
 
 class HomeSwipeScreen extends ConsumerStatefulWidget {
   const HomeSwipeScreen({super.key});
@@ -18,8 +20,15 @@ class HomeSwipeScreen extends ConsumerStatefulWidget {
 
 class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
   final CardSwiperController _swiperController = CardSwiperController();
+  final ChatRepository _chatRepository = ChatRepository();
 
+  List<UserModel> _allAvailableUsers = const [];
   List<UserModel> _candidates = const [];
+  final Map<String, String> _draftNotes = {};
+  final Map<String, Widget> _cardCache = {};
+
+  SwipeFilterCriteria _filter = const SwipeFilterCriteria();
+  bool _hasSyncedInitialPreference = false;
   bool _isLoading = true;
   bool _isSubmittingSwipe = false;
   String? _errorMessage;
@@ -62,14 +71,21 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
           .getSwipedUserIds(currentUid);
 
       final currentUser = ref.read(currentUserProfileProvider).value;
-      final preferredGender = currentUser?.interestedIn ?? 'Everyone';
+      if (!_hasSyncedInitialPreference && currentUser != null) {
+        _filter = _filter.copyWith(
+          interestedIn: currentUser.interestedIn.isNotEmpty
+              ? currentUser.interestedIn
+              : 'Everyone',
+        );
+        _hasSyncedInitialPreference = true;
+      }
 
       final snapshot = await FirebaseFirestore.instance
           .collection('users')
           .where('onboardingCompleted', isEqualTo: true)
           .get();
 
-      final List<UserModel> filtered = snapshot.docs
+      final List<UserModel> available = snapshot.docs
           .where((doc) {
             final Map<String, dynamic> data = doc.data();
             final String docUid = doc.id;
@@ -86,18 +102,7 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
             }
 
             final name = data['name']?.toString().trim() ?? '';
-            if (name.isEmpty) {
-              return false;
-            }
-
-            if (preferredGender != 'Everyone' && preferredGender.isNotEmpty) {
-              final candidateGender = data['gender']?.toString() ?? '';
-              if (candidateGender != preferredGender) {
-                return false;
-              }
-            }
-
-            return true;
+            return name.isNotEmpty;
           })
           .map((doc) {
             final Map<String, dynamic> data = doc.data();
@@ -111,10 +116,8 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
 
       if (!mounted) return;
 
-      setState(() {
-        _candidates = filtered;
-        _isLoading = false;
-      });
+      _allAvailableUsers = available;
+      _applyFilterAndRebuildCache();
     } catch (e) {
       if (!mounted) return;
 
@@ -125,12 +128,180 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
     }
   }
 
+  void _applyFilterAndRebuildCache() {
+    final normalizedSelectedInterests = _filter.selectedInterests
+        .map((e) => e.trim().toLowerCase())
+        .toSet();
+    final targetGoal = _filter.datingGoal?.trim().toLowerCase();
+
+    final filtered = _allAvailableUsers.where((candidate) {
+      if (_filter.interestedIn != 'Everyone' &&
+          _filter.interestedIn.isNotEmpty &&
+          candidate.gender != _filter.interestedIn) {
+        return false;
+      }
+
+      if (candidate.age < _filter.minAge || candidate.age > _filter.maxAge) {
+        return false;
+      }
+
+      if (_filter.verifiedOnly && !candidate.isVerified) {
+        return false;
+      }
+
+      if (normalizedSelectedInterests.isNotEmpty) {
+        final candidateInterests = candidate.interests
+            .map((e) => e.trim().toLowerCase())
+            .toSet();
+        if (candidateInterests
+            .intersection(normalizedSelectedInterests)
+            .isEmpty) {
+          return false;
+        }
+      }
+
+      if (targetGoal != null && targetGoal.isNotEmpty) {
+        final candidateGoals = candidate.datingGoals
+            .split(',')
+            .map((e) => e.trim().toLowerCase())
+            .toSet();
+        if (!candidateGoals.contains(targetGoal)) {
+          return false;
+        }
+      }
+
+      return true;
+    }).toList();
+
+    _cardCache.clear();
+    setState(() {
+      _candidates = filtered;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _openFilterSheet() async {
+    final currentUser = ref.read(currentUserProfileProvider).value;
+    final result = await showModalBottomSheet<SwipeFilterCriteria>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SwipeFilterBottomSheet(
+        initialFilter: _filter,
+        availableUserInterests: currentUser?.interests ?? const [],
+      ),
+    );
+
+    if (result != null && mounted) {
+      _filter = result;
+      _applyFilterAndRebuildCache();
+    }
+  }
+
+  Future<void> _openNoteComposer(
+    UserModel targetUser,
+    String? promptQuestion,
+  ) async {
+    final savedText = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => NoteComposerBottomSheet(
+        targetName: targetUser.name,
+        initialNote: _draftNotes[targetUser.uid] ?? '',
+        promptQuestion: promptQuestion,
+      ),
+    );
+
+    if (savedText != null && mounted) {
+      setState(() {
+        _draftNotes[targetUser.uid] = savedText;
+        _cardCache.remove(targetUser.uid);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Catatan disimpan! Geser ke kanan untuk mengirim Suka beserta catatan.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmReportCandidate(
+    String currentUid,
+    UserModel targetUser,
+  ) async {
+    const reasons = [
+      'Profil palsu atau spam',
+      'Foto melanggar pedoman komunitas',
+      'Bio atau teks tidak pantas',
+      'Perilaku mencurigakan',
+    ];
+
+    final selectedReason = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return SimpleDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'Laporkan ${targetUser.name}',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+          ),
+          children: reasons
+              .map(
+                (reason) => SimpleDialogOption(
+                  onPressed: () => Navigator.of(ctx).pop(reason),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(reason, style: const TextStyle(fontSize: 15)),
+                  ),
+                ),
+              )
+              .toList(),
+        );
+      },
+    );
+
+    if (selectedReason != null && mounted) {
+      final matchId = ref
+          .read(matchServiceProvider)
+          .buildMatchId(currentUid, targetUser.uid);
+      await _chatRepository.reportUser(
+        reporterId: currentUid,
+        reportedUserId: targetUser.uid,
+        matchId: matchId,
+        reason: selectedReason,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Laporan berhasil dikirim.')),
+        );
+        _swiperController.swipe(CardSwiperDirection.left);
+      }
+    }
+  }
+
   Future<void> _handleSwipeAction({
     required String currentUid,
     required UserModel targetUser,
     required String action,
   }) async {
     if (_isSubmittingSwipe) return;
+
+    final attachedNote = action == 'like'
+        ? _draftNotes.remove(targetUser.uid)
+        : null;
+    if (action != 'like') {
+      _draftNotes.remove(targetUser.uid);
+    }
+    _allAvailableUsers.removeWhere((u) => u.uid == targetUser.uid);
+    _cardCache.remove(targetUser.uid);
 
     setState(() {
       _isSubmittingSwipe = true;
@@ -143,6 +314,7 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
             fromUid: currentUid,
             toUid: targetUser.uid,
             action: action,
+            note: attachedNote,
           );
     } catch (e) {
       if (mounted) {
@@ -193,6 +365,55 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
     });
   }
 
+  Widget _getOrBuildCardWidget(String currentUid, UserModel candidate) {
+    final existing = _cardCache[candidate.uid];
+    if (existing != null) return existing;
+
+    final currentUser = ref.read(currentUserProfileProvider).value;
+    final normalizedUserInterests = (currentUser?.interests ?? const <String>[])
+        .map((e) => e.trim().toLowerCase())
+        .toSet();
+    final normalizedUserGoals = (currentUser?.datingGoals ?? '')
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    final sharedItems = <String>[
+      ...candidate.interests.where(
+        (i) => normalizedUserInterests.contains(i.trim().toLowerCase()),
+      ),
+      ...candidate.datingGoals
+          .split(',')
+          .map((g) => g.trim())
+          .where(
+            (g) =>
+                g.isNotEmpty && normalizedUserGoals.contains(g.toLowerCase()),
+          ),
+    ];
+
+    final widget = SwipeCandidateCard(
+      user: candidate,
+      sharedItems: sharedItems,
+      normalizedUserInterests: normalizedUserInterests,
+      draftNote: _draftNotes[candidate.uid],
+      onOpenNoteSheet: (String? promptQuestion) =>
+          _openNoteComposer(candidate, promptQuestion),
+      onClearNote: () {
+        setState(() {
+          _draftNotes.remove(candidate.uid);
+          _cardCache.remove(candidate.uid);
+        });
+      },
+      onPass: () => _swiperController.swipe(CardSwiperDirection.left),
+      onLike: () => _swiperController.swipe(CardSwiperDirection.right),
+      onReport: () => _confirmReportCandidate(currentUid, candidate),
+    );
+
+    _cardCache[candidate.uid] = widget;
+    return widget;
+  }
+
   @override
   Widget build(BuildContext context) {
     final AsyncValue<User?> authAsync = ref.watch(authStateProvider);
@@ -211,6 +432,8 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
         setState(() {
           _loadedForUid = null;
           _candidates = const [];
+          _allAvailableUsers = const [];
+          _cardCache.clear();
           _isLoading = false;
         });
       }
@@ -239,6 +462,8 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
       );
     }
 
+    final activeCount = _filter.activeFilterCount;
+
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
@@ -248,15 +473,51 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
           'BeeNee',
           style: TextStyle(
             color: AppColors.primaryPink,
-            fontWeight: FontWeight.bold,
-            fontSize: 24,
+            fontWeight: FontWeight.w900,
+            fontSize: 25,
+            letterSpacing: -0.5,
           ),
         ),
         actions: [
-          IconButton(
-            onPressed: _isLoading ? null : () => _loadCandidates(currentUid),
-            icon: const Icon(Icons.refresh, color: AppColors.primaryPink),
-            tooltip: 'Muat ulang',
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                IconButton(
+                  onPressed: _isLoading ? null : _openFilterSheet,
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.darkText,
+                    size: 26,
+                  ),
+                  tooltip: 'Preferensi Pencarian',
+                ),
+                if (activeCount > 0)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryPink,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -288,10 +549,6 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () => _loadCandidates(currentUid),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryPink,
-                  foregroundColor: Colors.white,
-                ),
                 child: const Text('Coba Lagi'),
               ),
             ],
@@ -301,437 +558,60 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
     }
 
     if (_candidates.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.favorite_border,
-                size: 56,
-                color: AppColors.primaryPink,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Belum ada profil baru di sekitarmu',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.darkText,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Coba muat ulang beberapa saat lagi untuk melihat pengguna lain.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.mutedText, fontSize: 14),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: () => _loadCandidates(currentUid),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryPink,
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Muat Ulang'),
-              ),
-            ],
-          ),
-        ),
+      return SwipeEmptyStateView(
+        hasActiveFilters: _filter.hasSecondaryFilters,
+        onResetFilters: () {
+          _filter = SwipeFilterCriteria(interestedIn: _filter.interestedIn);
+          _applyFilterAndRebuildCache();
+        },
+        onReload: () => _loadCandidates(currentUid),
       );
     }
 
-    return Column(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: CardSwiper(
-              controller: _swiperController,
-              cardsCount: _candidates.length,
-              numberOfCardsDisplayed: _candidates.length > 1 ? 2 : 1,
-              onSwipe:
-                  (
-                    int previousIndex,
-                    int? currentIndex,
-                    CardSwiperDirection direction,
-                  ) => _onCardSwipe(
-                    currentUid,
-                    previousIndex,
-                    currentIndex,
-                    direction,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+      child: CardSwiper(
+        key: ValueKey<String>(
+          '${_filter.hashCode}_${_candidates.length}_${_candidates.first.uid}',
+        ),
+        controller: _swiperController,
+        cardsCount: _candidates.length,
+        numberOfCardsDisplayed: _candidates.length > 1 ? 2 : 1,
+        allowedSwipeDirection: const AllowedSwipeDirection.only(
+          left: true,
+          right: true,
+        ),
+        padding: EdgeInsets.zero,
+        onSwipe:
+            (
+              int previousIndex,
+              int? currentIndex,
+              CardSwiperDirection direction,
+            ) => _onCardSwipe(
+              currentUid,
+              previousIndex,
+              currentIndex,
+              direction,
+            ),
+        onEnd: _onCardsEnd,
+        cardBuilder:
+            (
+              BuildContext context,
+              int index,
+              int percentThresholdX,
+              int percentThresholdY,
+            ) {
+              final candidate = _candidates[index];
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _getOrBuildCardWidget(currentUid, candidate),
+                  SwipeDirectionOverlay(
+                    percentThresholdX: percentThresholdX,
                   ),
-              onEnd: _onCardsEnd,
-              cardBuilder:
-                  (
-                    BuildContext context,
-                    int index,
-                    int percentThresholdX,
-                    int percentThresholdY,
-                  ) {
-                    return _SwipeProfileCard(user: _candidates[index]);
-                  },
-            ),
-          ),
-        ),
-        _SwipeActionButtons(
-          isDisabled: _isSubmittingSwipe || _candidates.isEmpty,
-          onPass: () => _swiperController.swipe(CardSwiperDirection.left),
-          onLike: () => _swiperController.swipe(CardSwiperDirection.right),
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
-}
-
-class _SwipeProfileCard extends StatelessWidget {
-  final UserModel user;
-
-  const _SwipeProfileCard({
-    required this.user,
-  });
-
-  List<String> _buildAttributeBadges() {
-    final badges = <String>[];
-    final combined = <String, dynamic>{
-      ...user.aboutYou,
-      ...user.moreAboutYou,
-    };
-    for (final entry in combined.entries) {
-      if (entry.key == 'showGender') continue;
-      final value = entry.value?.toString().trim() ?? '';
-      if (value.isNotEmpty) {
-        badges.add(value);
-      }
-    }
-    return badges;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final attributeBadges = _buildAttributeBadges();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.softPink, width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x141E1E1E),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 360,
-                width: double.infinity,
-                child: ProfilePhotoWidget(
-                  photos: user.photos,
-                  fallbackName: user.name,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${user.name}, ${user.age}',
-                            style: const TextStyle(
-                              color: AppColors.darkText,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        if (user.isVerified)
-                          const Icon(
-                            Icons.verified,
-                            color: AppColors.primaryPink,
-                            size: 22,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.work_outline,
-                          size: 16,
-                          color: AppColors.mutedText,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            user.occupation.isNotEmpty
-                                ? user.occupation
-                                : 'Anggota BeeNee',
-                            style: const TextStyle(
-                              color: AppColors.mutedText,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${user.distanceKm} km',
-                          style: const TextStyle(
-                            color: AppColors.mutedText,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (user.bio.trim().isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Tentang aku',
-                        style: TextStyle(
-                          color: AppColors.darkText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        user.bio,
-                        style: const TextStyle(
-                          color: AppColors.darkText,
-                          fontSize: 14,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                    if (user.interests.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Minat',
-                        style: TextStyle(
-                          color: AppColors.darkText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: user.interests
-                            .map(
-                              (String item) => Chip(
-                                label: Text(
-                                  item,
-                                  style: const TextStyle(
-                                    color: AppColors.primaryPink,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                backgroundColor: AppColors.softPink,
-                                side: BorderSide.none,
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ],
-                    if (attributeBadges.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Info dasar',
-                        style: TextStyle(
-                          color: AppColors.darkText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: attributeBadges
-                            .map(
-                              (String item) => Chip(
-                                label: Text(
-                                  item,
-                                  style: const TextStyle(
-                                    color: AppColors.darkText,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                                backgroundColor: Colors.grey.shade100,
-                                side: BorderSide.none,
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ],
-                    if (user.prompts.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Prompt profil',
-                        style: TextStyle(
-                          color: AppColors.darkText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ...user.prompts.map(
-                        (Map<String, String> promptMap) =>
-                            _PromptTile(promptMap: promptMap),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PromptTile extends StatelessWidget {
-  final Map<String, String> promptMap;
-
-  const _PromptTile({
-    required this.promptMap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final question = promptMap['question']?.trim() ?? '';
-    final answer = promptMap['answer']?.trim() ?? '';
-
-    if (question.isEmpty && answer.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.softPink),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (question.isNotEmpty)
-            Text(
-              question,
-              style: const TextStyle(
-                color: AppColors.primaryPink,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          if (question.isNotEmpty && answer.isNotEmpty)
-            const SizedBox(height: 4),
-          if (answer.isNotEmpty)
-            Text(
-              answer,
-              style: const TextStyle(
-                color: AppColors.darkText,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SwipeActionButtons extends StatelessWidget {
-  final bool isDisabled;
-  final VoidCallback onPass;
-  final VoidCallback onLike;
-
-  const _SwipeActionButtons({
-    required this.isDisabled,
-    required this.onPass,
-    required this.onLike,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _ActionCircleButton(
-          icon: Icons.close,
-          iconColor: AppColors.darkText,
-          backgroundColor: AppColors.cardSurface,
-          borderColor: AppColors.softPink,
-          onPressed: isDisabled ? null : onPass,
-        ),
-        const SizedBox(width: 28),
-        _ActionCircleButton(
-          icon: Icons.favorite,
-          iconColor: Colors.white,
-          backgroundColor: AppColors.primaryPink,
-          borderColor: AppColors.primaryPink,
-          onPressed: isDisabled ? null : onLike,
-        ),
-      ],
-    );
-  }
-}
-
-class _ActionCircleButton extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final Color backgroundColor;
-  final Color borderColor;
-  final VoidCallback? onPressed;
-
-  const _ActionCircleButton({
-    required this.icon,
-    required this.iconColor,
-    required this.backgroundColor,
-    required this.borderColor,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: backgroundColor,
-      shape: CircleBorder(
-        side: BorderSide(color: borderColor, width: 1.5),
-      ),
-      elevation: 3,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 60,
-          height: 60,
-          child: Icon(
-            icon,
-            color: iconColor,
-            size: 28,
-          ),
-        ),
+                ],
+              );
+            },
       ),
     );
   }

@@ -79,7 +79,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     }
   }
 
-  Future<void> _toggleLike(String id) async {
+  Future<void> _toggleLike(String id, {String action = 'like'}) async {
     final index = _profiles.indexWhere((item) => item.id == id);
 
     if (index == -1 || _profiles[index].isLiked) return;
@@ -94,13 +94,24 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     });
 
     try {
-      await ref
+      final isInstantMatch = await ref
           .read(matchServiceProvider)
           .swipeUser(
             fromUid: authUser.uid,
             toUid: id,
-            action: 'like',
+            action: action,
           );
+
+      if (!mounted) return;
+      if (action == 'super_like' && !isInstantMatch) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'SuperSwipe terkirim ke ${previousProfile.name}! ✨',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -132,7 +143,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'How recommendations work',
+                'Cara kerja rekomendasi',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -140,8 +151,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               SizedBox(height: 8),
               Text(
-                'Profiles in Discover are grouped by shared interests, '
-                'dating goals, and profile preferences.',
+                'Profil di halaman Jelajah dikelompokkan berdasarkan kesamaan '
+                'minat, tujuan hubungan, dan preferensi profilmu.',
               ),
             ],
           ),
@@ -233,13 +244,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 return DiscoverProfileCard(
                   profile: profile,
                   onToggleLike: () => _toggleLike(profile.id),
-
-                  onSuperSwipe: () => _toggleLike(profile.id),
-
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
+                      MaterialPageRoute<void>(
                         builder: (_) => DiscoverProfileDetailScreen(
                           userId: profile.id,
                         ),
@@ -301,7 +309,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Discover',
+                            'Jelajah',
                             style: Theme.of(context).textTheme.headlineMedium
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
@@ -319,16 +327,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
                     _buildSection(
                       context: context,
-                      title: 'Recommended for you',
+                      title: 'Rekomendasi untukmu',
                       category: DiscoverCategory.recommended,
-                      subtitleNote: 'Based on your profile and past matches',
+                      subtitleNote: 'Berdasarkan profil dan preferensimu',
                     ),
 
                     const SizedBox(height: 32),
 
                     _buildSection(
                       context: context,
-                      title: 'Similar interests',
+                      title: 'Minat yang sama',
                       category: DiscoverCategory.similarInterests,
                     ),
 
@@ -336,7 +344,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
                     _buildSection(
                       context: context,
-                      title: 'Same dating goals',
+                      title: 'Tujuan hubungan yang sama',
                       category: DiscoverCategory.sameGoals,
                     ),
                   ],

@@ -43,7 +43,7 @@ class LikedUserModel {
     required Map<String, dynamic> userData,
   }) {
     final Timestamp? createdAt = swipeData['createdAt'] as Timestamp?;
-    final String action = (swipeData['action'] ?? '').toString();
+    (swipeData['action'] ?? '').toString();
     final String? noteText = swipeData['note']?.toString();
 
     final List<String> parsedPhotos = _extractPhotos(userData);
@@ -65,15 +65,16 @@ class LikedUserModel {
       likedAgo: _formatLikedAgo(createdAt),
       distanceKm: parsedDistance,
       isVerified: userData['isVerified'] == true,
-      isMustSee: userData['isMustSee'] == true || action == 'super_like',
-      isReallyIntoYou:
-          action == 'super_like' || userData['isReallyIntoYou'] == true,
+      isMustSee:
+          userData['isVerified'] == true ||
+          (noteText != null && noteText.trim().isNotEmpty),
+      isReallyIntoYou: noteText != null && noteText.trim().isNotEmpty,
       isNearby: parsedDistance <= 10,
       isRecentlyActive: userData['isOnline'] == true || createdAt != null,
       note: (noteText != null && noteText.trim().isNotEmpty)
           ? noteText.trim()
           : null,
-      superSwipeLabel: action == 'super_like' ? 'Mengirim SuperSwipe' : null,
+      superSwipeLabel: null,
     );
   }
 

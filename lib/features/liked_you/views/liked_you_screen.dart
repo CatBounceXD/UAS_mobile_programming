@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/services/firestore_seeder_service.dart';
 import 'package:uas/core/services/match_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
@@ -18,88 +19,51 @@ class LikedYouScreen extends ConsumerStatefulWidget {
 
 class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
   final LikedYouRepository _repository = LikedYouRepository();
+  final Set<String> _optimisticallyRemovedIds = {};
 
-  List<LikedUserModel> _users = [];
-  bool _isLoading = true;
-  String? _errorMessage;
   LikedFilterCategory _selectedCategory = LikedFilterCategory.all;
+  int _refreshSeed = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadLikedUsers();
-  }
-
-  Future<void> _loadLikedUsers() async {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUid == null) {
-      if (!mounted) return;
-      setState(() {
-        _users = [];
-        _isLoading = false;
-        _errorMessage = 'Silakan masuk terlebih dahulu.';
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final swipedIds = await ref
-          .read(matchServiceProvider)
-          .getSwipedUserIds(currentUid);
-
-      final fetched = await _repository.fetchIncomingLikes(
-        currentUid: currentUid,
-        swipedUserIds: swipedIds,
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _users = fetched;
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Gagal memuat data Suka Kamu: $e';
-      });
+  Future<void> _manualRefresh(String currentUid) async {
+    _optimisticallyRemovedIds.clear();
+    await FirestoreSeederService().ensureSeeded(currentUid);
+    if (mounted) {
+      setState(() => _refreshSeed++);
     }
   }
 
-  int _countForCategory(LikedFilterCategory category) {
+  int _countForCategory(
+    List<LikedUserModel> users,
+    LikedFilterCategory category,
+  ) {
     switch (category) {
       case LikedFilterCategory.reallyIntoYou:
-        return _users.where((u) => u.isReallyIntoYou).length;
+        return users.where((u) => u.isReallyIntoYou).length;
       case LikedFilterCategory.notes:
-        return _users.where((u) => u.note != null && u.note!.isNotEmpty).length;
+        return users.where((u) => u.note != null && u.note!.isNotEmpty).length;
       case LikedFilterCategory.all:
-        return _users.length;
+        return users.length;
       case LikedFilterCategory.nearby:
-        return _users.where((u) => u.isNearby).length;
+        return users.where((u) => u.isNearby).length;
       case LikedFilterCategory.recentlyActive:
-        return _users.where((u) => u.isRecentlyActive).length;
+        return users.where((u) => u.isRecentlyActive).length;
     }
   }
 
-  List<LikedUserModel> get _filteredUsers {
+  List<LikedUserModel> _filterUsers(List<LikedUserModel> users) {
     switch (_selectedCategory) {
       case LikedFilterCategory.reallyIntoYou:
-        return _users.where((u) => u.isReallyIntoYou).toList();
+        return users.where((u) => u.isReallyIntoYou).toList();
       case LikedFilterCategory.notes:
-        return _users
+        return users
             .where((u) => u.note != null && u.note!.isNotEmpty)
             .toList();
       case LikedFilterCategory.all:
-        return _users;
+        return users;
       case LikedFilterCategory.nearby:
-        return _users.where((u) => u.isNearby).toList();
+        return users.where((u) => u.isNearby).toList();
       case LikedFilterCategory.recentlyActive:
-        return _users.where((u) => u.isRecentlyActive).toList();
+        return users.where((u) => u.isRecentlyActive).toList();
     }
   }
 
@@ -108,7 +72,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
     if (currentUid == null) return;
 
     setState(() {
-      _users.removeWhere((item) => item.id == user.id);
+      _optimisticallyRemovedIds.add(user.id);
     });
 
     try {
@@ -121,10 +85,12 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
           );
     } catch (e) {
       if (!mounted) return;
+      setState(() {
+        _optimisticallyRemovedIds.remove(user.id);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal memproses aksi: $e')),
       );
-      await _loadLikedUsers();
     }
   }
 
@@ -161,7 +127,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                           ),
                         ),
                         Text(
-                          '${user.occupation} • ${user.distanceKm} km dari sini',
+                          user.occupation,
                           style: const TextStyle(color: Colors.black54),
                         ),
                       ],
@@ -199,7 +165,10 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                   ),
                   child: Text(
                     '"${user.note!}"',
-                    style: const TextStyle(fontStyle: FontStyle.italic),
+                    style: const TextStyle(
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -249,218 +218,240 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mustSeeUsers = _users.where((u) => u.isMustSee).toList();
-    final displayedUsers = _filteredUsers;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+    if (currentUid.isEmpty) {
+      return const Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        body: Center(child: Text('Silakan masuk terlebih dahulu.')),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Suka Kamu',
+        child: StreamBuilder<List<LikedUserModel>>(
+          key: ValueKey<String>('${currentUid}_$_refreshSeed'),
+          stream: _repository.watchIncomingLikes(currentUid),
+          builder: (context, snapshot) {
+            final isLoading =
+                snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData;
+            final allUsers = (snapshot.data ?? const <LikedUserModel>[])
+                .where((u) => !_optimisticallyRemovedIds.contains(u.id))
+                .toList();
+            final mustSeeUsers = allUsers.where((u) => u.isMustSee).toList();
+            final displayedUsers = _filterUsers(allUsers);
+
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Suka Kamu',
+                                style: TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Lihat siapa yang menyukaimu dan balas suka untuk langsung match.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _manualRefresh(currentUid),
+                          tooltip: 'Muat ulang',
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isLoading && mustSeeUsers.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'Profil pilihan',
                             style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Lihat siapa yang menyukaimu dan balas suka untuk langsung match.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.mutedText,
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 155,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: mustSeeUsers.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 10),
+                            itemBuilder: (context, index) {
+                              final item = mustSeeUsers[index];
+                              return _MustSeeCard(
+                                user: item,
+                                onTap: () => _openUserDetail(item),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 42,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: LikedFilterCategory.values.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final category = LikedFilterCategory.values[index];
+                        final isSelected = category == _selectedCategory;
+                        final count = _countForCategory(allUsers, category);
+
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () {
+                            setState(() => _selectedCategory = category);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
                             ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.softPink
+                                  : AppColors.cardSurface,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.primaryPink
+                                    : Colors.black12,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isSelected) ...[
+                                  const Icon(
+                                    Icons.check,
+                                    size: 15,
+                                    color: AppColors.primaryPink,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  '${category.label} • $count',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? AppColors.primaryPink
+                                        : AppColors.darkText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                if (isLoading)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primaryPink,
+                      ),
+                    ),
+                  )
+                else if (snapshot.hasError)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          'Gagal memuat data Suka Kamu: ${snapshot.error}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.mutedText),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (displayedUsers.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Belum ada profil pada kategori ini.',
+                            style: TextStyle(color: AppColors.mutedText),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () => _manualRefresh(currentUid),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.primaryPink,
+                            ),
+                            child: const Text('Muat ulang data'),
                           ),
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: _loadLikedUsers,
-                      tooltip: 'Muat ulang',
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!_isLoading && mustSeeUsers.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'Profil pilihan',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 155,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: mustSeeUsers.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, index) {
-                          final item = mustSeeUsers[index];
-                          return _MustSeeCard(
-                            user: item,
-                            onTap: () => _openUserDetail(item),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                ),
-              ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 42,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: LikedFilterCategory.values.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final category = LikedFilterCategory.values[index];
-                    final isSelected = category == _selectedCategory;
-                    final count = _countForCategory(category);
-
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () {
-                        setState(() => _selectedCategory = category);
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    sliver: SliverList.separated(
+                      itemCount: displayedUsers.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 14),
+                      itemBuilder: (context, index) {
+                        final user = displayedUsers[index];
+                        return _FeedProfileCard(
+                          user: user,
+                          onTapDetail: () => _openUserDetail(user),
+                          onPass: () => _handleSwipe(user, 'pass'),
+                          onLike: () => _handleSwipe(user, 'like'),
+                        );
                       },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.softPink
-                              : AppColors.cardSurface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppColors.primaryPink
-                                : Colors.black12,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isSelected) ...[
-                              const Icon(
-                                Icons.check,
-                                size: 15,
-                                color: AppColors.primaryPink,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Text(
-                              '${category.label} • $count',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? AppColors.primaryPink
-                                    : AppColors.darkText,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 14)),
-            if (_isLoading)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.primaryPink,
-                  ),
-                ),
-              )
-            else if (_errorMessage != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.mutedText),
                     ),
                   ),
-                ),
-              )
-            else if (displayedUsers.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Belum ada profil pada kategori ini.',
-                        style: TextStyle(color: AppColors.mutedText),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: _loadLikedUsers,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primaryPink,
-                        ),
-                        child: const Text('Muat ulang data'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                sliver: SliverList.separated(
-                  itemCount: displayedUsers.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) {
-                    final user = displayedUsers[index];
-                    return _FeedProfileCard(
-                      user: user,
-                      onTapDetail: () => _openUserDetail(user),
-                      onPass: () => _handleSwipe(user, 'pass'),
-                      onLike: () => _handleSwipe(user, 'like'),
-                    );
-                  },
-                ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -536,31 +527,36 @@ class _FeedProfileCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (user.superSwipeLabel != null)
+            if (user.note != null && user.note!.isNotEmpty)
               Container(
+                width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+                  horizontal: 12,
+                  vertical: 8,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.cardSurface,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.star,
+                      Icons.chat_bubble_outline_rounded,
                       size: 15,
                       color: AppColors.primaryPink,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      user.superSwipeLabel!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '"${user.note!}"',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkText,
+                        ),
                       ),
                     ),
                   ],
@@ -606,10 +602,10 @@ class _FeedProfileCard extends StatelessWidget {
                         ],
                       ),
                       Text(
-                        '${user.occupation} • ${user.distanceKm} km dari sini',
+                        user.occupation,
                         style: const TextStyle(
                           color: AppColors.mutedText,
-                          fontSize: 12,
+                          fontSize: 12.5,
                         ),
                       ),
                     ],

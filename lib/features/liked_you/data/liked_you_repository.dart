@@ -3,8 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/liked_user_model.dart';
 
 enum LikedFilterCategory {
-  reallyIntoYou('Sangat tertarik'),
-  notes('Dengan catatan'),
+  reallyIntoYou('Dengan catatan'),
+  notes('Catatan profil'),
   all('Semua'),
   nearby('Di sekitarmu'),
   recentlyActive('Baru aktif');
@@ -15,47 +15,64 @@ enum LikedFilterCategory {
 
 class LikedYouRepository {
   final FirebaseFirestore _firestore;
+  final Map<String, Map<String, dynamic>> _userCache = {};
 
   LikedYouRepository({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  Future<List<LikedUserModel>> fetchIncomingLikes({
-    required String currentUid,
-    required Set<String> swipedUserIds,
-  }) async {
-    final incomingSnapshot = await _firestore
+  Stream<List<LikedUserModel>> watchIncomingLikes(String currentUid) {
+    return _firestore
         .collection('swipes')
         .where('toUid', isEqualTo: currentUid)
-        .where('action', whereIn: ['like', 'super_like'])
-        .get();
+        .where('action', isEqualTo: 'like')
+        .snapshots()
+        .asyncMap((incomingSnapshot) async {
+          final outgoingSnap = await _firestore
+              .collection('swipes')
+              .where('fromUid', isEqualTo: currentUid)
+              .get();
 
-    final List<LikedUserModel> results = [];
+          final swipedUserIds = outgoingSnap.docs
+              .map((doc) => doc.data()['toUid']?.toString().trim() ?? '')
+              .where((id) => id.isNotEmpty)
+              .toSet();
 
-    for (final swipeDoc in incomingSnapshot.docs) {
-      final swipeData = swipeDoc.data();
-      final fromUid = swipeData['fromUid']?.toString().trim() ?? '';
+          final results = <LikedUserModel>[];
 
-      if (fromUid.isEmpty ||
-          fromUid == currentUid ||
-          swipedUserIds.contains(fromUid)) {
-        continue;
-      }
+          for (final swipeDoc in incomingSnapshot.docs) {
+            final swipeData = swipeDoc.data();
+            final fromUid = swipeData['fromUid']?.toString().trim() ?? '';
 
-      final userDoc = await _firestore.collection('users').doc(fromUid).get();
-      final userData = userDoc.data();
-      if (!userDoc.exists || userData == null) {
-        continue;
-      }
+            if (fromUid.isEmpty ||
+                fromUid == currentUid ||
+                swipedUserIds.contains(fromUid)) {
+              continue;
+            }
 
-      results.add(
-        LikedUserModel.fromFirestore(
-          senderUid: fromUid,
-          swipeData: swipeData,
-          userData: userData,
-        ),
-      );
-    }
+            var userData = _userCache[fromUid];
+            if (userData == null) {
+              final userDoc = await _firestore
+                  .collection('users')
+                  .doc(fromUid)
+                  .get();
+              userData = userDoc.data();
+              if (userDoc.exists && userData != null) {
+                _userCache[fromUid] = userData;
+              }
+            }
 
-    return results;
+            if (userData == null) continue;
+
+            results.add(
+              LikedUserModel.fromFirestore(
+                senderUid: fromUid,
+                swipeData: swipeData,
+                userData: userData,
+              ),
+            );
+          }
+
+          return results;
+        });
   }
 }

@@ -4,10 +4,10 @@ class MatchModel {
   final String matchId;
   final List<String> users;
   final String lastMessage;
-  final DateTime? lastMessageAt;
-  final DateTime? createdAt;
   final String partnerId;
   final String partnerName;
+  final DateTime? lastMessageAt;
+  final DateTime? createdAt;
   final List<String> partnerPhotos;
   final bool isPartnerVerified;
 
@@ -15,10 +15,10 @@ class MatchModel {
     required this.matchId,
     required this.users,
     required this.lastMessage,
-    this.lastMessageAt,
-    this.createdAt,
     required this.partnerId,
     required this.partnerName,
+    this.lastMessageAt,
+    this.createdAt,
     this.partnerPhotos = const [],
     this.isPartnerVerified = false,
   });
@@ -54,11 +54,12 @@ class MatchModel {
       matchId: matchDoc.id,
       users: usersList,
       lastMessage: (data['lastMessage'] ?? '') as String,
-      lastMessageAt: (data['lastMessageAt'] as Timestamp?)?.toDate(),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       partnerId: otherUid,
       partnerName:
-          (partnerData?['name'] ?? partnerData?['fullName'] ?? 'User') as String,
+          (partnerData?['name'] ?? partnerData?['fullName'] ?? 'Pengguna')
+              as String,
+      lastMessageAt: (data['lastMessageAt'] as Timestamp?)?.toDate(),
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       partnerPhotos: resolvedPhotos,
       isPartnerVerified: (partnerData?['isVerified'] ?? false) as bool,
     );
