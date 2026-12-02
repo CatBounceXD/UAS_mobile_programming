@@ -7,23 +7,25 @@ class SwipeCandidateCard extends StatelessWidget {
   final UserModel user;
   final List<String> sharedItems;
   final Set<String> normalizedUserInterests;
+  final bool isPreview;
   final String? draftNote;
-  final ValueChanged<String?> onOpenNoteSheet;
-  final VoidCallback onClearNote;
-  final VoidCallback onPass;
-  final VoidCallback onLike;
-  final VoidCallback onReport;
+  final ValueChanged<String?>? onOpenNoteSheet;
+  final VoidCallback? onClearNote;
+  final VoidCallback? onPass;
+  final VoidCallback? onLike;
+  final VoidCallback? onReport;
 
   const SwipeCandidateCard({
     required this.user,
     required this.sharedItems,
     required this.normalizedUserInterests,
-    required this.draftNote,
-    required this.onOpenNoteSheet,
-    required this.onClearNote,
-    required this.onPass,
-    required this.onLike,
-    required this.onReport,
+    this.isPreview = false,
+    this.draftNote,
+    this.onOpenNoteSheet,
+    this.onClearNote,
+    this.onPass,
+    this.onLike,
+    this.onReport,
     super.key,
   });
 
@@ -81,12 +83,14 @@ class SwipeCandidateCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (draftNote != null &&
+                      // 1. Draft Note Banner
+                      if (!isPreview &&
+                          draftNote != null &&
                           draftNote!.trim().isNotEmpty) ...[
                         _DraftNoteBanner(
                           note: draftNote!,
-                          onEdit: () => onOpenNoteSheet(null),
-                          onClear: onClearNote,
+                          onEdit: () => onOpenNoteSheet?.call(null),
+                          onClear: () => onClearNote?.call(),
                         ),
                         const SizedBox(height: 14),
                       ],
@@ -124,17 +128,21 @@ class SwipeCandidateCard extends StatelessWidget {
                                 height: 1.45,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: _NoteActionPill(
-                                label:
-                                    (draftNote != null && draftNote!.isNotEmpty)
-                                    ? 'Ubah Catatan'
-                                    : 'Kirim Catatan',
-                                onTap: () => onOpenNoteSheet(null),
+                            // 2. Note Action di Tentang Aku
+                            if (!isPreview) ...[
+                              const SizedBox(height: 12),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: _NoteActionPill(
+                                  label:
+                                      (draftNote != null &&
+                                          draftNote!.isNotEmpty)
+                                      ? 'Ubah Catatan'
+                                      : 'Kirim Catatan',
+                                  onTap: () => onOpenNoteSheet?.call(null),
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -194,48 +202,52 @@ class SwipeCandidateCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 26),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _BottomCircleButton(
-                            icon: Icons.close_rounded,
-                            iconColor: AppColors.darkText,
-                            backgroundColor: Colors.white,
-                            borderColor: Colors.grey.shade300,
-                            tooltip: 'Lewati',
-                            onTap: onPass,
-                          ),
-                          const SizedBox(width: 28),
-                          _BottomCircleButton(
-                            icon: Icons.favorite_rounded,
-                            iconColor: Colors.white,
-                            backgroundColor: AppColors.primaryPink,
-                            borderColor: AppColors.primaryPink,
-                            tooltip: 'Suka',
-                            onTap: onLike,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Center(
-                        child: TextButton.icon(
-                          onPressed: onReport,
-                          icon: const Icon(
-                            Icons.flag_outlined,
-                            size: 17,
-                            color: AppColors.mutedText,
-                          ),
-                          label: const Text(
-                            'Laporkan pengguna',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+
+                      // 4. Tombol Aksi Bawah dan Laporkan (Dibungkus !isPreview)
+                      if (!isPreview) ...[
+                        const SizedBox(height: 26),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _BottomCircleButton(
+                              icon: Icons.close_rounded,
+                              iconColor: AppColors.darkText,
+                              backgroundColor: Colors.white,
+                              borderColor: Colors.grey.shade300,
+                              tooltip: 'Lewati',
+                              onTap: () => onPass?.call(),
+                            ),
+                            const SizedBox(width: 28),
+                            _BottomCircleButton(
+                              icon: Icons.favorite_rounded,
+                              iconColor: Colors.white,
+                              backgroundColor: AppColors.primaryPink,
+                              borderColor: AppColors.primaryPink,
+                              tooltip: 'Suka',
+                              onTap: () => onLike?.call(),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: onReport,
+                            icon: const Icon(
+                              Icons.flag_outlined,
+                              size: 17,
                               color: AppColors.mutedText,
+                            ),
+                            label: const Text(
+                              'Laporkan pengguna',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.mutedText,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -264,7 +276,10 @@ class SwipeCandidateCard extends StatelessWidget {
             _PromptCardWithNote(
               question: question,
               answer: answer,
-              onCommentPrompt: () => onOpenNoteSheet(question),
+              // 4. Cek isPreview sebelum menampilkan tombol komentar prompt
+              onCommentPrompt: isPreview
+                  ? null
+                  : () => onOpenNoteSheet?.call(question),
             ),
           );
         }
@@ -605,12 +620,12 @@ class _SectionContainer extends StatelessWidget {
 class _PromptCardWithNote extends StatelessWidget {
   final String question;
   final String answer;
-  final VoidCallback onCommentPrompt;
+  final VoidCallback? onCommentPrompt; // 3. Dibuat optional (bisa null)
 
   const _PromptCardWithNote({
     required this.question,
     required this.answer,
-    required this.onCommentPrompt,
+    this.onCommentPrompt, // 3. Dihapus 'required'
   });
 
   @override
@@ -647,14 +662,17 @@ class _PromptCardWithNote extends StatelessWidget {
                 height: 1.35,
               ),
             ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: _NoteActionPill(
-              label: 'Komentari Prompt',
-              onTap: onCommentPrompt,
+          // 3. Tampilkan tombol hanya jika onCommentPrompt tidak null
+          if (onCommentPrompt != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _NoteActionPill(
+                label: 'Komentari Prompt',
+                onTap: onCommentPrompt!,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -947,8 +965,8 @@ class _NoteComposerBottomSheetState extends State<NoteComposerBottomSheet> {
   @override
   void initState() {
     super.initState();
-    final prefix = widget.promptQuestion != null &&
-            widget.promptQuestion!.isNotEmpty
+    final prefix =
+        widget.promptQuestion != null && widget.promptQuestion!.isNotEmpty
         ? '[${widget.promptQuestion!}] '
         : '';
     var cleanedInitial = widget.initialNote;
@@ -1012,9 +1030,7 @@ class _NoteComposerBottomSheetState extends State<NoteComposerBottomSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            hasPrompt
-                ? 'Mengomentari: "${widget.promptQuestion!}"'
-                : 'Catatan akan terkirim otomatis saat kamu menggeser ke kanan (Suka).',
+            hasPrompt ? 'Mengomentari: "${widget.promptQuestion!}"' : 'Catatan akan terkirim otomatis saat kamu menggeser ke kanan (Suka).',
             style: const TextStyle(
               fontSize: 13,
               color: AppColors.mutedText,
