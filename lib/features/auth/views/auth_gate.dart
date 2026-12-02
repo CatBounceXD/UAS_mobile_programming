@@ -20,7 +20,7 @@ class AuthGate extends ConsumerWidget {
         ),
       ),
       error: (Object err, StackTrace _) => Scaffold(
-        body: Center(child: Text('Auth Error: $err')),
+        body: Center(child: Text('Kesalahan Autentikasi: $err')),
       ),
       data: (user) {
         if (user == null) {
@@ -35,7 +35,7 @@ class AuthGate extends ConsumerWidget {
             ),
           ),
           error: (Object err, StackTrace _) => Scaffold(
-            body: Center(child: Text('Profile Error: $err')),
+            body: Center(child: Text('Kesalahan Profil: $err')),
           ),
           data: (profile) {
             if (profile == null || !profile.onboardingCompleted) {

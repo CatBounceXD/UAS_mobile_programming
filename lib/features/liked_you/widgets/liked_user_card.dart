@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
 
@@ -174,7 +174,7 @@ class _UserCardInfo extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          '${user.distanceKm} km away',
+          '${user.distanceKm} km dari sini',
           style: const TextStyle(color: Colors.white70, fontSize: 12),
         ),
       ],

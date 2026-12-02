@@ -14,6 +14,8 @@ final Provider<MatchService> matchServiceProvider = Provider<MatchService>((
 });
 
 class MatchService {
+  static const Set<String> _positiveActions = {'like', 'super_like'};
+
   final FirebaseFirestore _firestore;
   final Random _random;
   final StreamController<UserModel> _matchController =
@@ -35,16 +37,20 @@ class MatchService {
     required String fromUid,
     required String toUid,
     required String action,
+    String? note,
   }) async {
     final swipeDocId = '${fromUid}_$toUid';
+    final trimmedNote = note?.trim();
+
     await _firestore.collection('swipes').doc(swipeDocId).set({
       'fromUid': fromUid,
       'toUid': toUid,
       'action': action,
+      if (trimmedNote != null && trimmedNote.isNotEmpty) 'note': trimmedNote,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
-    if (action != 'like') {
+    if (!_positiveActions.contains(action)) {
       return false;
     }
 
@@ -54,15 +60,20 @@ class MatchService {
         .get();
     final reciprocalAction = reciprocalDoc.data()?['action']?.toString();
 
-    if (reciprocalDoc.exists && reciprocalAction == 'like') {
+    if (reciprocalDoc.exists && _positiveActions.contains(reciprocalAction)) {
       await _createMatchAndNotify(fromUid: fromUid, toUid: toUid);
       return true;
     }
 
-    final isLuckyMatch = _random.nextBool();
-    if (isLuckyMatch) {
+    final isSuperLike = action == 'super_like';
+    final shouldBotReply = isSuperLike || _random.nextBool();
+
+    if (shouldBotReply) {
+      final delay = isSuperLike
+          ? const Duration(seconds: 3)
+          : const Duration(seconds: 10);
       unawaited(
-        Future<void>.delayed(const Duration(seconds: 10), () async {
+        Future<void>.delayed(delay, () async {
           await _firestore.collection('swipes').doc('${toUid}_$fromUid').set({
             'fromUid': toUid,
             'toUid': fromUid,
