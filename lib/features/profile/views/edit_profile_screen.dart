@@ -19,21 +19,6 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
-  static const List<String> _defaultInterestChoices = [
-    'Kopi',
-    'Musik',
-    'Film',
-    'Gaming',
-    'Kuliner',
-    'Traveling',
-    'Fitness',
-    'Fotografi',
-    'Membaca',
-    'Seni & Desain',
-    'Badminton',
-    'Konser',
-  ];
-
   static const List<String> _defaultPromptQuestions = [
     'Akhir pekan ideal buatku adalah...',
     'Hal sederhana yang bikin aku bahagia...',
@@ -77,7 +62,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late DateTime _baseDob;
   late List<String> _photos;
   late List<String> _interests;
-  late String _favInterest;
+  String? _favInterest; // Diubah menjadi nullable untuk mendukung nilai null
   late String _datingGoals;
   late List<Map<String, String>> _prompts;
   late Map<String, dynamic> _aboutYou;
@@ -92,8 +77,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _baseDob = user.dob;
     _ageNotifier = ValueNotifier<int>(user.age.clamp(18, 60));
     _photos = List<String>.from(user.photos);
-    _interests = List<String>.from(user.interests);
-    _favInterest = user.favInterest;
+
+    // Pastikan jumlah minat awal tidak melebihi batas maksimal 5
+    final loadedInterests = List<String>.from(user.interests);
+    _interests = loadedInterests.length > 5
+        ? loadedInterests.take(5).toList()
+        : loadedInterests;
+
+    _favInterest = user.favInterest.isNotEmpty ? user.favInterest : null;
+    if (_favInterest != null && !_interests.contains(_favInterest)) {
+      _favInterest = null;
+    }
+
     _datingGoals = user.datingGoals;
     _prompts = user.prompts.map(Map<String, String>.from).toList();
     _aboutYou = Map<String, dynamic>.from(user.aboutYou);
@@ -119,10 +114,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   Future<void> _pickPhotoAtSlot(int slotIndex) async {
     try {
-      final picked = await _picker.pickImage(
+      // Penyeragaman kompresi foto ke 480x640 (kualitas 45)
+      final XFile? picked = await _picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 900,
-        imageQuality: 78,
+        maxWidth: 480,
+        maxHeight: 640,
+        imageQuality: 45,
       );
       if (picked == null || !mounted) return;
 
@@ -355,7 +352,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     try {
       final updatedDob = _computeDobFromAge(_ageNotifier.value);
-      final validFav = _interests.contains(_favInterest) ? _favInterest : '';
+      final validFav =
+          (_favInterest != null && _interests.contains(_favInterest))
+          ? _favInterest!
+          : '';
 
       await FirebaseFirestore.instance
           .collection('users')
@@ -424,18 +424,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       onboardingCompleted: user.onboardingCompleted,
       occupation: _occupationController.text.trim(),
       interests: _interests,
-      favInterest: _favInterest,
+      favInterest: _favInterest ?? '',
       prompts: _prompts,
       bio: _bioController.text.trim(),
       aboutYou: _aboutYou,
       moreAboutYou: _moreAboutYou,
     );
     final completionPercent = calculateProfileCompletion(draftUser);
-
-    final allInterests = <String>{
-      ..._defaultInterestChoices,
-      ..._interests,
-    }.toList();
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
@@ -658,7 +653,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         ),
                         onPressed: () {
                           setState(() {
-                            _favInterest = isFav ? '' : item;
+                            _favInterest = isFav ? null : item;
                           });
                         },
                       );
@@ -666,31 +661,57 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   ),
                   const Divider(height: 20),
                 ],
+                Text(
+                  'Minat (${_interests.length}/5)',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: allInterests.map((interest) {
-                    final selected = _interests.contains(interest);
+                  children: OnboardingTemplates.interestOptions.map((
+                    interestItem,
+                  ) {
+                    final interest = interestItem.label;
+                    final isSelected = _interests.contains(interest);
                     return FilterChip(
                       label: Text(interest),
-                      selected: selected,
+                      selected: isSelected,
                       selectedColor: AppColors.softPink,
                       checkmarkColor: AppColors.primaryPink,
                       labelStyle: TextStyle(
-                        fontWeight: selected
+                        fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
-                        color: selected
+                        color: isSelected
                             ? AppColors.primaryPink
                             : AppColors.darkText,
                       ),
-                      onSelected: (bool val) {
+                      onSelected: (selected) {
                         setState(() {
-                          if (val) {
+                          if (selected) {
+                            if (_interests.length >= 5) {
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Maksimal 5 minat yang dapat dipilih.',
+                                    ),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              return;
+                            }
                             _interests.add(interest);
                           } else {
                             _interests.remove(interest);
-                            if (_favInterest == interest) _favInterest = '';
+                            if (_favInterest == interest) {
+                              _favInterest = null;
+                            }
                           }
                         });
                       },

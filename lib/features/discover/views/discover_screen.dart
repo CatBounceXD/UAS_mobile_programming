@@ -79,7 +79,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     }
   }
 
-  Future<void> _toggleLike(String id, {String action = 'like'}) async {
+  Future<void> _toggleLike(String id) async {
     final index = _profiles.indexWhere((item) => item.id == id);
 
     if (index == -1 || _profiles[index].isLiked) return;
@@ -94,24 +94,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     });
 
     try {
-      final isInstantMatch = await ref
+      await ref
           .read(matchServiceProvider)
           .swipeUser(
             fromUid: authUser.uid,
             toUid: id,
-            action: action,
+            action: 'like',
           );
-
-      if (!mounted) return;
-      if (action == 'super_like' && !isInstantMatch) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'SuperSwipe terkirim ke ${previousProfile.name}! ✨',
-            ),
-          ),
-        );
-      }
     } catch (e) {
       if (!mounted) return;
 
@@ -189,7 +178,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
         ),
-
         if (subtitleNote != null) ...[
           const SizedBox(height: 8),
           Padding(
@@ -214,9 +202,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
         ],
-
         const SizedBox(height: 16),
-
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(
@@ -322,26 +308,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 24),
-
                     _buildSection(
                       context: context,
                       title: 'Rekomendasi untukmu',
                       category: DiscoverCategory.recommended,
                       subtitleNote: 'Berdasarkan profil dan preferensimu',
                     ),
-
                     const SizedBox(height: 32),
-
                     _buildSection(
                       context: context,
                       title: 'Minat yang sama',
                       category: DiscoverCategory.similarInterests,
                     ),
-
                     const SizedBox(height: 32),
-
                     _buildSection(
                       context: context,
                       title: 'Tujuan hubungan yang sama',

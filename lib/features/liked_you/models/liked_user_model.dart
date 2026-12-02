@@ -15,7 +15,6 @@ class LikedUserModel {
   final bool isNearby;
   final bool isRecentlyActive;
   final String? note;
-  final String? superSwipeLabel;
 
   const LikedUserModel({
     required this.id,
@@ -32,7 +31,6 @@ class LikedUserModel {
     this.isNearby = false,
     this.isRecentlyActive = true,
     this.note,
-    this.superSwipeLabel,
   });
 
   String get photoUrl => photos.isNotEmpty ? photos.first : '';
@@ -43,7 +41,6 @@ class LikedUserModel {
     required Map<String, dynamic> userData,
   }) {
     final Timestamp? createdAt = swipeData['createdAt'] as Timestamp?;
-    (swipeData['action'] ?? '').toString();
     final String? noteText = swipeData['note']?.toString();
 
     final List<String> parsedPhotos = _extractPhotos(userData);
@@ -74,7 +71,6 @@ class LikedUserModel {
       note: (noteText != null && noteText.trim().isNotEmpty)
           ? noteText.trim()
           : null,
-      superSwipeLabel: null,
     );
   }
 

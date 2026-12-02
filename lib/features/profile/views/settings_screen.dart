@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/services/local_storage_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
 import 'package:uas/features/profile/data/models/user_models.dart';
@@ -16,9 +17,23 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final LocalStorageService _localStorage = LocalStorageService();
   bool _notifyMatches = true;
-  bool _notifyMessages = true;
   bool _isUpdating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotificationPreference();
+  }
+
+  Future<void> _loadNotificationPreference() async {
+    final savedValue = await _localStorage.getNotifyMatches();
+    if (!mounted) return;
+    setState(() {
+      _notifyMatches = savedValue;
+    });
+  }
 
   Future<void> _updateInterestedIn(String uid, String newValue) async {
     setState(() => _isUpdating = true);
@@ -111,36 +126,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             borderRadius: BorderRadius.circular(20),
           ),
           title: const Text(
-            'Keluar Akun?',
+            'Keluar dari akun?',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: const Text(
-            'Kamu perlu masuk kembali menggunakan email dan kata sandimu untuk mengakses profil ini.',
+            'Kamu perlu masuk kembali untuk mengakses profil dan obrolanmu.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Batal'),
             ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Keluar',
+                style: TextStyle(color: Colors.red),
               ),
-              child: const Text('Keluar'),
             ),
           ],
         );
       },
     );
 
-    if (shouldLogout == true && mounted) {
-      await FirebaseAuth.instance.signOut();
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
-    }
+    if (shouldLogout != true || !mounted) return;
+
+    await ref.read(authRepositoryProvider).signOut();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -306,21 +319,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 contentPadding: EdgeInsets.zero,
                 activeThumbColor: AppColors.primaryPink,
                 title: const Text(
-                  'Notifikasi Match Baru',
+                  'Notifikasi match baru',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                ),
+                subtitle: const Text(
+                  'Tampilkan pop-up saat kamu mendapatkan match baru',
+                  style: TextStyle(fontSize: 12.5),
                 ),
                 value: _notifyMatches,
-                onChanged: (bool val) => setState(() => _notifyMatches = val),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: AppColors.primaryPink,
-                title: const Text(
-                  'Notifikasi Pesan Obrolan',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-                ),
-                value: _notifyMessages,
-                onChanged: (bool val) => setState(() => _notifyMessages = val),
+                onChanged: (value) async {
+                  setState(() => _notifyMatches = value);
+                  await _localStorage.setNotifyMatches(value);
+                },
               ),
             ],
           ),

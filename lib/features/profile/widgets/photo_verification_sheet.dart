@@ -41,9 +41,12 @@ class _PhotoVerificationSheetState extends State<PhotoVerificationSheet> {
     try {
       final picked = await _picker.pickImage(
         source: source,
-        maxWidth: 900,
-        imageQuality: 80,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 480,
+        maxHeight: 640,
+        imageQuality: 45,
       );
+
       if (picked == null || !mounted) return;
 
       setState(() {

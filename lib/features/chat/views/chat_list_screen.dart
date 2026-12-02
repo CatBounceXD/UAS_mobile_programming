@@ -25,7 +25,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final ChatRepository _chatRepository = ChatRepository();
   final String _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
-  final List<String> _filters = ['Semua', 'Aktif', 'Baru', 'Match Ulang'];
+  // Ubah daftar filter menjadi 3 tab aktif saja
+  final List<String> _filters = ['Semua', 'Aktif', 'Baru'];
   String _selectedFilter = 'Semua';
 
   List<MatchModel> _applyFilter(List<MatchModel> matches) {
@@ -34,8 +35,6 @@ class _ChatScreenState extends State<ChatScreen> {
         return matches.where((m) => m.lastMessage.isNotEmpty).toList();
       case 'Baru':
         return matches.where((m) => m.lastMessage.isEmpty).toList();
-      case 'Match Ulang':
-        return [];
       case 'Semua':
       default:
         return matches;
@@ -159,11 +158,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
                         final allMatches = snapshot.data ?? [];
                         final filteredMatches = _applyFilter(allMatches);
-
-                        if (_selectedFilter == 'Match Ulang' &&
-                            filteredMatches.isEmpty) {
-                          return _buildEmptyRematchState();
-                        }
 
                         return ListView(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -432,57 +426,6 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyRematchState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'Belum ada obrolan kedaluwarsa',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E1E1E),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Sekarang waktunya menyapa orang-orang yang menunggumu membalas pesan.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF6E6E6E),
-              ),
-            ),
-            const SizedBox(height: 22),
-            ElevatedButton(
-              onPressed: widget.onNavigateToPeople,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryPink,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 14,
-                ),
-                shape: const StadiumBorder(),
-              ),
-              child: const Text(
-                'Cari teman baru',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

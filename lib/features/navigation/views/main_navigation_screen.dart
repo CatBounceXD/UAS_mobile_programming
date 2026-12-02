@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/services/firestore_seeder_service.dart';
+import 'package:uas/core/services/local_storage_service.dart'; // <-- 1. Import ini ditambahkan
 import 'package:uas/core/services/match_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
@@ -24,6 +25,7 @@ class MainNavigationScreen extends ConsumerStatefulWidget {
 }
 
 class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
+  final LocalStorageService _localStorage = LocalStorageService();
   int _currentIndex = 0;
   StreamSubscription<UserModel>? _matchSubscription;
   bool _hasTriggeredAutoSeed = false;
@@ -60,8 +62,11 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     }
   }
 
-  void _showMatchPopup(UserModel matchedUser) {
-    if (!mounted) return;
+  // <-- 2. Parameter diubah menjadi UserModel matchedUser
+  Future<void> _showMatchPopup(UserModel matchedUser) async {
+    final shouldNotify = await _localStorage.getNotifyMatches();
+    if (!shouldNotify || !mounted) return;
+
     final currentUid = ref.read(authStateProvider).value?.uid ?? '';
 
     showDialog<void>(
