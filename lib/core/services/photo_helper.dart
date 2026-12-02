@@ -9,12 +9,15 @@ class PhotoHelper {
 
   Future<String?> pickCompressedBase64({
     ImageSource source = ImageSource.gallery,
+    double maxWidth = 480,
+    double maxHeight = 640,
+    int imageQuality = 45,
   }) async {
     final picked = await _picker.pickImage(
       source: source,
-      maxWidth: 600,
-      maxHeight: 800,
-      imageQuality: 55,
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
+      imageQuality: imageQuality,
     );
     if (picked == null) {
       return null;

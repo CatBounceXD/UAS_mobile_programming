@@ -5,7 +5,12 @@ import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
 
 class LoginRegisterScreen extends ConsumerStatefulWidget {
-  const LoginRegisterScreen({super.key});
+  final bool initialIsLogin;
+
+  const LoginRegisterScreen({
+    this.initialIsLogin = true,
+    super.key,
+  });
 
   @override
   ConsumerState<LoginRegisterScreen> createState() =>
@@ -16,31 +21,22 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _nameController = TextEditingController();
 
-  bool _isLogin = true;
+  late bool _isLogin;
   bool _isLoading = false;
-  String _selectedGender = 'Female';
-  DateTime _selectedDob = DateTime(2003, 5, 15);
+  bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _isLogin = widget.initialIsLogin;
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _nameController.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickDob() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDob,
-      firstDate: DateTime(1975),
-      lastDate: DateTime(2008, 12, 31),
-    );
-    if (picked != null) {
-      setState(() => _selectedDob = picked);
-    }
   }
 
   Future<void> _submit() async {
@@ -58,10 +54,10 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
         await repo.register(
           email: _emailController.text,
           password: _passwordController.text,
-          name: _nameController.text,
-          gender: _selectedGender,
-          dob: _selectedDob,
         );
+      }
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -78,133 +74,126 @@ class _LoginRegisterScreenState extends ConsumerState<LoginRegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+        ),
+      ),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(
-                    Icons.favorite_rounded,
-                    size: 64,
-                    color: AppColors.primaryPink,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _isLogin ? 'Selamat datang kembali' : 'Masukkan emailmu',
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkText,
+                    letterSpacing: -0.5,
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'BeeNee',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryPink,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _isLogin
+                      ? 'Masuk menggunakan email dan kata sandi akun BeeNee.'
+                      : 'Gunakan email aktif untuk membuat akun barumu.',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.mutedText,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: 'Email',
+                    hintText: 'nama@email.com',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
+                  validator: (String? v) => (v == null || !v.contains('@'))
+                      ? 'Masukkan alamat email yang valid'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
+                  decoration: InputDecoration(
+                    labelText: 'Kata Sandi',
+                    hintText: 'Minimal 6 karakter',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                    ),
+                  ),
+                  validator: (String? v) => (v == null || v.length < 6)
+                      ? 'Kata sandi minimal 6 karakter'
+                      : null,
+                ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryPink,
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            _isLogin ? 'Masuk' : 'Lanjutkan',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextButton(
+                  onPressed: _isLoading
+                      ? null
+                      : () => setState(() => _isLogin = !_isLogin),
+                  child: Text(
                     _isLogin
-                        ? 'Masuk untuk mulai menemukan match'
-                        : 'Buat akun baru dan lengkapi profilmu',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.mutedText),
-                  ),
-                  const SizedBox(height: 28),
-                  if (!_isLogin) ...[
-                    TextFormField(
-                      controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Panggilan',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (String? v) => (v == null || v.trim().isEmpty)
-                          ? 'Wajib diisi'
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedGender,
-                      decoration: const InputDecoration(
-                        labelText: 'Gender',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Female',
-                          child: Text('Female'),
-                        ),
-                        DropdownMenuItem(value: 'Male', child: Text('Male')),
-                      ],
-                      onChanged: (String? val) {
-                        if (val != null) {
-                          setState(() => _selectedGender = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      onPressed: _pickDob,
-                      icon: const Icon(Icons.cake_outlined),
-                      label: Text(
-                        'Tanggal Lahir: ${_selectedDob.day}/${_selectedDob.month}/${_selectedDob.year}',
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (String? v) => (v == null || !v.contains('@'))
-                        ? 'Masukkan email valid'
-                        : null,
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password (min. 6 karakter)',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (String? v) => (v == null || v.length < 6)
-                        ? 'Minimal 6 karakter'
-                        : null,
-                  ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _submit,
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(_isLogin ? 'Masuk' : 'Daftar Sekarang'),
+                        ? 'Belum punya akun? Buat akun baru'
+                        : 'Sudah punya akun? Masuk di sini',
+                    style: const TextStyle(
+                      color: AppColors.primaryPink,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _isLoading
-                        ? null
-                        : () => setState(() => _isLogin = !_isLogin),
-                    child: Text(
-                      _isLogin
-                          ? 'Belum punya akun? Daftar di sini'
-                          : 'Sudah punya akun? Masuk di sini',
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
