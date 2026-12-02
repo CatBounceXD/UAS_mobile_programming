@@ -35,6 +35,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final ScrollController _scrollController = ScrollController();
 
   bool _isSendingImage = false;
+  int _lastMessageCount = 0; // <-- Tambahan untuk melacak jumlah pesan
 
   String get _currentUid => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -55,6 +56,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         );
       }
     });
+  }
+
+  // <-- Helper untuk mengecek apakah layar sedang di bawah
+  bool _isNearBottom() {
+    if (!_scrollController.hasClients) return true;
+    final position = _scrollController.position;
+    return position.pixels >= position.maxScrollExtent - 120;
   }
 
   Future<void> _sendTextMessage([String? presetText]) async {
@@ -359,7 +367,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       );
                     }
 
-                    _scrollToBottom();
+                    // --- Logika Auto Scroll Baru ---
+                    final hasNewMessage = messages.length > _lastMessageCount;
+                    final shouldAutoScroll =
+                        _lastMessageCount == 0 ||
+                        (hasNewMessage && _isNearBottom());
+                    _lastMessageCount = messages.length;
+
+                    if (shouldAutoScroll) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _scrollToBottom();
+                      });
+                    }
+                    // -------------------------------
 
                     return ListView.builder(
                       controller: _scrollController,
