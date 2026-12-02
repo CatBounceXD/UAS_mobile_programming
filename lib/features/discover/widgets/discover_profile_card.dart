@@ -1,62 +1,22 @@
+
 import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/widgets/profile_photo_widget.dart';
 
 import '../models/discover_user_model.dart';
 
 class DiscoverProfileCard extends StatelessWidget {
   final DiscoverUserModel profile;
   final VoidCallback onToggleLike;
+  final VoidCallback onSuperSwipe;
   final VoidCallback? onTap;
 
   const DiscoverProfileCard({
     super.key,
     required this.profile,
     required this.onToggleLike,
+    required this.onSuperSwipe,
     this.onTap,
   });
-
-  Widget _buildPhotoArea(BuildContext context) {
-    Theme.of(context);
-    final url = profile.photoUrl;
-
-    if (url != null && url.trim().isNotEmpty) {
-      return Image.network(
-        url,
-        width: double.infinity,
-        height: double.infinity,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(context),
-      );
-    }
-
-    return _buildPlaceholder(context);
-  }
-
-  Widget _buildPlaceholder(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.account_circle_outlined,
-            size: 64,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Photo from database',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +50,13 @@ class DiscoverProfileCard extends StatelessWidget {
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(20),
                     ),
-                    child: _buildPhotoArea(context),
+                    child: ProfilePhotoWidget(
+                      photos: profile.photos,
+                      fallbackName: profile.name,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                   if (profile.badges.isNotEmpty)
                     Positioned(
@@ -117,13 +83,27 @@ class DiscoverProfileCard extends StatelessWidget {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
-                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           );
                         }).toList(),
                       ),
                     ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: IconButton(
+                      onPressed: onSuperSwipe,
+                      tooltip: 'SuperSwipe',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                      ),
+                      icon: const Icon(
+                        Icons.star,
+                        color: Color(0xFFFFC107),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -159,7 +139,9 @@ class DiscoverProfileCard extends StatelessWidget {
                     onPressed: onToggleLike,
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
-                      profile.isLiked ? Icons.favorite : Icons.favorite_border,
+                      profile.isLiked
+                          ? Icons.favorite
+                          : Icons.favorite_border,
                       color: profile.isLiked
                           ? Colors.pink
                           : theme.colorScheme.onSurfaceVariant,
