@@ -1,8 +1,6 @@
-import 'package:material_ui/material_ui.dart';
-
-// Sesuaikan path import di bawah ini dengan lokasi file proyek tim:
-// import '../../../core/theme/app_colors.dart';
-// import '../../../core/widgets/profile_photo_widget.dart';
+import 'package:flutter/material.dart';
+import 'package:uas/core/theme/app_theme.dart';
+import 'package:uas/core/widgets/profile_photo_widget.dart';
 import '../models/liked_user_model.dart';
 
 class LikedUserCard extends StatelessWidget {
@@ -33,26 +31,17 @@ class LikedUserCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Foto profil dari widget bersama tim
-              Container(
-                color: AppColors.softPink,
-                child: ProfilePhotoWidget(
-                  photoUrl: user.photoUrl,
-                  name: user.name,
-                ),
+              ProfilePhotoWidget(
+                photos: user.photos,
+                fallbackName: user.name,
+                fit: BoxFit.cover,
               ),
-
-              // Gradient gelap di bawah agar teks nama dan jarak mudah dibaca
               const _BottomGradient(),
-
-              // Badge waktu like di pojok kiri atas
               Positioned(
                 top: 10,
                 left: 10,
                 child: _TimeBadge(label: user.likedAgo),
               ),
-
-              // Indikator saat mode lihat aktif
               if (isHighlightMode)
                 Positioned(
                   top: 10,
@@ -87,8 +76,6 @@ class LikedUserCard extends StatelessWidget {
                     ),
                   ),
                 ),
-
-              // Informasi singkat di bagian bawah kartu
               Positioned(
                 left: 12,
                 right: 12,
