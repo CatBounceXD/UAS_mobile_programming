@@ -1,9 +1,18 @@
-import 'package:flutter/material.dart';
-// Sesuaikan path import ini dengan struktur foldermu
-import 'features/navigation/views/main_navigation_screen.dart'; 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/theme/app_theme.dart';
+import 'package:uas/features/auth/views/auth_gate.dart';
+import 'package:uas/firebase_options.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 class MyApp extends StatelessWidget {
@@ -12,13 +21,10 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Bumble Clone',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        primarySwatch: Colors.pink,
-        scaffoldBackgroundColor: Colors.white,
-      ),
-      home: const MainNavigationScreen(),
+      title: 'BeeNee',
+      theme: AppTheme.lightTheme,
+      home: const AuthGate(),
     );
   }
 }

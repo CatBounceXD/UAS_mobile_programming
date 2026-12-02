@@ -1,4 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../models/liked_user_model.dart';
 
 enum LikedFilterCategory {
@@ -16,7 +17,7 @@ class LikedYouRepository {
   final FirebaseFirestore _firestore;
 
   LikedYouRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   /// Mengambil daftar UID yang sudah pernah di-swipe oleh user aktif
   Future<Set<String>> getSwipedUserIds(String currentUid) async {
