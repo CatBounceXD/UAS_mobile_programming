@@ -92,8 +92,6 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-/// TODO: Ganti isi widget ini dengan SvgPicture.asset() atau Image.asset()
-/// saat aset logo BeeNee sudah tersedia.
 class BeeNeeLogoPlaceholder extends StatelessWidget {
   const BeeNeeLogoPlaceholder({super.key});
 
@@ -113,10 +111,12 @@ class BeeNeeLogoPlaceholder extends StatelessWidget {
           ),
         ],
       ),
-      child: const Icon(
-        Icons.favorite_rounded,
-        size: 50,
-        color: AppColors.primaryPink,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Image.asset(
+          'assets/images/beenee_logo.png',
+          fit: BoxFit.cover,
+        ),
       ),
     );
   }
