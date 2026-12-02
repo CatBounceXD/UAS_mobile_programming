@@ -88,8 +88,9 @@ class MatchService {
       {
         'matchId': matchId,
         'users': sortedUsers,
+        'createdAt': FieldValue.serverTimestamp(),
         'matchedAt': FieldValue.serverTimestamp(),
-        'lastMessage': 'Kalian baru saja match! Sapa sekarang.',
+        'lastMessage': '',
         'lastMessageAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),

@@ -34,7 +34,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool _isSaving = false;
   bool _isUploadingPhoto = false;
 
-  // State profil (nullable untuk bagian yang bisa di-skip)
   String _name = '';
   DateTime? _dob;
   String _gender = 'Female';
@@ -81,7 +80,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _goToNextStep() {
     if (_step < _totalSteps - 1) {
       setState(() => _step++);
-
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 260),
@@ -93,7 +91,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _goToPrevStep() {
     if (_step > 0) {
       setState(() => _step--);
-
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 260),
@@ -163,23 +160,25 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _finishOnboarding() async {
     setState(() => _isSaving = true);
     try {
+      final joinedGoals = _lookingFor.join(', ');
+
       final aboutYou = <String, dynamic>{
         'showGender': _showGender,
       };
-      if (_lookingFor.isNotEmpty) {
-        aboutYou['Looking for'] = _lookingFor.join(', ');
+      if (joinedGoals.isNotEmpty) {
+        aboutYou['Tujuan hubungan'] = joinedGoals;
       }
       if (_heightCm != null) {
-        aboutYou['Height'] = '$_heightCm cm';
+        aboutYou['Tinggi badan'] = '$_heightCm cm';
       }
 
       final moreAboutYou = <String, dynamic>{};
-      if (_drinking != null) moreAboutYou['Drinking'] = _drinking;
-      if (_smoking != null) moreAboutYou['Smoking'] = _smoking;
-      if (_haveKids != null) moreAboutYou['Have kids'] = _haveKids;
-      if (_kidsPlan != null) moreAboutYou['Kids'] = _kidsPlan;
-      if (_religion != null) moreAboutYou['Religion'] = _religion;
-      if (_politics != null) moreAboutYou['Politics'] = _politics;
+      if (_drinking != null) moreAboutYou['Minum alkohol'] = _drinking;
+      if (_smoking != null) moreAboutYou['Merokok'] = _smoking;
+      if (_haveKids != null) moreAboutYou['Status anak'] = _haveKids;
+      if (_kidsPlan != null) moreAboutYou['Rencana anak'] = _kidsPlan;
+      if (_religion != null) moreAboutYou['Agama'] = _religion;
+      if (_politics != null) moreAboutYou['Pandangan politik'] = _politics;
 
       final finalUser = UserModel(
         uid: widget.uid,
@@ -187,6 +186,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         name: _name,
         gender: _gender,
         interestedIn: _interestedIn,
+        datingGoals: joinedGoals,
         dob: _dob ?? DateTime(2000, 1, 1),
         photos: _photos,
         isVerified: false,
@@ -211,7 +211,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final steps = <Widget>[
-      // 1. Nama Depan
       FirstNameStepView(
         initialName: _name,
         onSubmitted: (val) {
@@ -219,7 +218,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 2. Tanggal Lahir + Pop-up Konfirmasi Usia
       BirthdayStepView(
         initialDob: _dob,
         onConfirmed: (val) {
@@ -227,7 +225,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 3. Gender
       GenderStepView(
         selectedGender: _gender,
         showOnProfile: _showGender,
@@ -235,13 +232,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         onShowChanged: (val) => setState(() => _showGender = val),
         onNext: _goToNextStep,
       ),
-      // 4. Siapa yang ingin ditemui
       InterestedInStepView(
         interestedIn: _interestedIn,
         onChanged: (val) => setState(() => _interestedIn = val),
         onNext: _goToNextStep,
       ),
-      // 5. Tujuan hubungan (bisa Lewati)
       HopingToFindStepView(
         selectedGoals: _lookingFor,
         onChanged: (val) => setState(() => _lookingFor = val),
@@ -251,7 +246,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 6. Tinggi badan (bisa Lewati)
       HeightPickerStepView(
         selectedHeightCm: _wheelHeightCm,
         onHeightChanged: (val) => setState(() {
@@ -267,13 +261,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 7. Minat (maks. 5)
       InterestsStepView(
         selectedInterests: _interests,
         onChanged: (val) => setState(() => _interests = val),
         onNext: _goToNextStep,
       ),
-      // 8. Gaya hidup: Minum & Merokok (bisa Lewati)
       LifestyleStepView(
         drinking: _drinking,
         smoking: _smoking,
@@ -288,7 +280,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 9. Keluarga & anak (bisa Lewati)
       FamilyPlanStepView(
         haveKids: _haveKids,
         kidsPlan: _kidsPlan,
@@ -303,7 +294,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 10. Agama & Politik (bisa Lewati)
       ValuesStepView(
         religion: _religion,
         politics: _politics,
@@ -318,7 +308,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 11. 3 Profile Prompts (bisa Lewati)
       PromptsStepView(
         prompts: _prompts,
         onChanged: (val) => setState(() => _prompts = val),
@@ -328,7 +317,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _goToNextStep();
         },
       ),
-      // 12. Upload Foto (Minimal 1 foto)
       PhotoGridStepView(
         photos: _photos,
         isUploading: _isUploadingPhoto,
@@ -340,7 +328,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         },
         onNext: _goToNextStep,
       ),
-      // 13. Pedoman Komunitas ("Saya setuju")
       GuidelinesStepView(
         isSaving: _isSaving,
         onAccept: _finishOnboarding,

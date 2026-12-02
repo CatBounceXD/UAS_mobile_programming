@@ -1,9 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/services/match_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
+import 'package:uas/features/discover/views/discover_profile_detail_screen.dart';
 
 import '../data/liked_you_repository.dart';
 import '../models/liked_user_model.dart';
@@ -36,7 +37,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
       setState(() {
         _users = [];
         _isLoading = false;
-        _errorMessage = 'Silakan login terlebih dahulu.';
+        _errorMessage = 'Silakan masuk terlebih dahulu.';
       });
       return;
     }
@@ -65,7 +66,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Gagal memuat data Liked You: $e';
+        _errorMessage = 'Gagal memuat data Suka Kamu: $e';
       });
     }
   }
@@ -121,7 +122,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memproses $action: $e')),
+        SnackBar(content: Text('Gagal memproses aksi: $e')),
       );
       await _loadLikedUsers();
     }
@@ -160,10 +161,29 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                           ),
                         ),
                         Text(
-                          '${user.occupation} • ${user.distanceKm} km away',
+                          '${user.occupation} • ${user.distanceKm} km dari sini',
                           style: const TextStyle(color: Colors.black54),
                         ),
                       ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              DiscoverProfileDetailScreen(userId: user.id),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Profil penuh',
+                      style: TextStyle(
+                        color: AppColors.primaryPink,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -183,11 +203,13 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              Text(
-                user.bio,
-                style: const TextStyle(fontSize: 14, height: 1.4),
-              ),
+              if (user.bio.trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  user.bio,
+                  style: const TextStyle(fontSize: 14, height: 1.4),
+                ),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -198,7 +220,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                         _handleSwipe(user, 'pass');
                       },
                       icon: const Icon(Icons.close),
-                      label: const Text('Pass'),
+                      label: const Text('Lewati'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -213,7 +235,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                         _handleSwipe(user, 'like');
                       },
                       icon: const Icon(Icons.favorite),
-                      label: const Text('Like Back'),
+                      label: const Text('Suka Balik'),
                     ),
                   ),
                 ],
@@ -246,7 +268,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Liked You',
+                            'Suka Kamu',
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w800,
@@ -266,6 +288,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                     ),
                     IconButton(
                       onPressed: _loadLikedUsers,
+                      tooltip: 'Muat ulang',
                       icon: const Icon(Icons.refresh),
                     ),
                   ],
@@ -280,7 +303,7 @@ class _LikedYouScreenState extends ConsumerState<LikedYouScreen> {
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
-                        'Must-see profiles',
+                        'Profil pilihan',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -583,7 +606,7 @@ class _FeedProfileCard extends StatelessWidget {
                         ],
                       ),
                       Text(
-                        '${user.occupation} • ${user.distanceKm} km away',
+                        '${user.occupation} • ${user.distanceKm} km dari sini',
                         style: const TextStyle(
                           color: AppColors.mutedText,
                           fontSize: 12,
@@ -597,10 +620,12 @@ class _FeedProfileCard extends StatelessWidget {
                   children: [
                     IconButton(
                       onPressed: onPass,
+                      tooltip: 'Lewati',
                       icon: const Icon(Icons.close, color: AppColors.mutedText),
                     ),
                     IconButton(
                       onPressed: onLike,
+                      tooltip: 'Suka balik',
                       icon: const Icon(
                         Icons.favorite,
                         color: AppColors.primaryPink,

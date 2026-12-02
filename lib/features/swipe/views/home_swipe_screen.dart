@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_card_swiper/flutter_card_swiper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uas/core/services/match_service.dart';
 import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
@@ -48,9 +48,8 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
   }
 
   Future<void> _loadCandidates(String currentUid) async {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -62,8 +61,12 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
           .read(matchServiceProvider)
           .getSwipedUserIds(currentUid);
 
+      final currentUser = ref.read(currentUserProfileProvider).value;
+      final preferredGender = currentUser?.interestedIn ?? 'Everyone';
+
       final snapshot = await FirebaseFirestore.instance
           .collection('users')
+          .where('onboardingCompleted', isEqualTo: true)
           .get();
 
       final List<UserModel> filtered = snapshot.docs
@@ -74,12 +77,26 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
             final String resolvedUid = (fieldUid != null && fieldUid.isNotEmpty)
                 ? fieldUid
                 : docUid;
+
             if (resolvedUid == currentUid || docUid == currentUid) {
               return false;
             }
             if (swipedIds.contains(resolvedUid) || swipedIds.contains(docUid)) {
               return false;
             }
+
+            final name = data['name']?.toString().trim() ?? '';
+            if (name.isEmpty) {
+              return false;
+            }
+
+            if (preferredGender != 'Everyone' && preferredGender.isNotEmpty) {
+              final candidateGender = data['gender']?.toString() ?? '';
+              if (candidateGender != preferredGender) {
+                return false;
+              }
+            }
+
             return true;
           })
           .map((doc) {
@@ -92,17 +109,15 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
           })
           .toList();
 
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+
       setState(() {
         _candidates = filtered;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+
       setState(() {
         _isLoading = false;
         _errorMessage = 'Gagal memuat daftar profil: $e';
@@ -115,9 +130,7 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
     required UserModel targetUser,
     required String action,
   }) async {
-    if (_isSubmittingSwipe) {
-      return;
-    }
+    if (_isSubmittingSwipe) return;
 
     setState(() {
       _isSubmittingSwipe = true;
@@ -174,9 +187,7 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
   }
 
   void _onCardsEnd() {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     setState(() {
       _candidates = const [];
     });
@@ -207,16 +218,17 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
 
     final String? currentUid = profileAsync.value?.uid ?? authAsync.value?.uid;
 
-    Widget content;
     if (authAsync.isLoading && _isLoading) {
-      content = const Scaffold(
+      return const Scaffold(
         backgroundColor: AppColors.backgroundLight,
         body: Center(
           child: CircularProgressIndicator(color: AppColors.primaryPink),
         ),
       );
-    } else if (currentUid == null || currentUid.isEmpty) {
-      content = const Scaffold(
+    }
+
+    if (currentUid == null || currentUid.isEmpty) {
+      return const Scaffold(
         backgroundColor: AppColors.backgroundLight,
         body: Center(
           child: Text(
@@ -225,41 +237,32 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
           ),
         ),
       );
-    } else {
-      content = Scaffold(
-        backgroundColor: AppColors.backgroundLight,
-        appBar: AppBar(
-          backgroundColor: AppColors.backgroundLight,
-          elevation: 0,
-          title: const Text(
-            'BeeNee',
-            style: TextStyle(
-              color: AppColors.primaryPink,
-              fontWeight: FontWeight.bold,
-              fontSize: 24,
-            ),
-          ),
-          actions: [
-            IconButton(
-              onPressed: _isLoading ? null : () => _loadCandidates(currentUid),
-              icon: const Icon(Icons.refresh, color: AppColors.primaryPink),
-              tooltip: 'Muat ulang',
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: _buildBody(currentUid),
-        ),
-      );
     }
 
-    return Localizations(
-      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en', 'US'),
-      delegates: const [
-        DefaultMaterialLocalizations.delegate,
-        DefaultWidgetsLocalizations.delegate,
-      ],
-      child: content,
+    return Scaffold(
+      backgroundColor: AppColors.backgroundLight,
+      appBar: AppBar(
+        backgroundColor: AppColors.backgroundLight,
+        elevation: 0,
+        title: const Text(
+          'BeeNee',
+          style: TextStyle(
+            color: AppColors.primaryPink,
+            fontWeight: FontWeight.bold,
+            fontSize: 24,
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: _isLoading ? null : () => _loadCandidates(currentUid),
+            icon: const Icon(Icons.refresh, color: AppColors.primaryPink),
+            tooltip: 'Muat ulang',
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: _buildBody(currentUid),
+      ),
     );
   }
 
@@ -311,7 +314,7 @@ class _HomeSwipeScreenState extends ConsumerState<HomeSwipeScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Belum ada profil baru di sekitar kamu',
+                'Belum ada profil baru di sekitarmu',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: AppColors.darkText,
@@ -392,8 +395,26 @@ class _SwipeProfileCard extends StatelessWidget {
     required this.user,
   });
 
+  List<String> _buildAttributeBadges() {
+    final badges = <String>[];
+    final combined = <String, dynamic>{
+      ...user.aboutYou,
+      ...user.moreAboutYou,
+    };
+    for (final entry in combined.entries) {
+      if (entry.key == 'showGender') continue;
+      final value = entry.value?.toString().trim() ?? '';
+      if (value.isNotEmpty) {
+        badges.add(value);
+      }
+    }
+    return badges;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final attributeBadges = _buildAttributeBadges();
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardSurface,
@@ -460,7 +481,7 @@ class _SwipeProfileCard extends StatelessWidget {
                           child: Text(
                             user.occupation.isNotEmpty
                                 ? user.occupation
-                                : 'Member BeeNee',
+                                : 'Anggota BeeNee',
                             style: const TextStyle(
                               color: AppColors.mutedText,
                               fontSize: 14,
@@ -479,7 +500,7 @@ class _SwipeProfileCard extends StatelessWidget {
                     if (user.bio.trim().isNotEmpty) ...[
                       const SizedBox(height: 14),
                       const Text(
-                        'Bio',
+                        'Tentang aku',
                         style: TextStyle(
                           color: AppColors.darkText,
                           fontSize: 15,
@@ -499,7 +520,7 @@ class _SwipeProfileCard extends StatelessWidget {
                     if (user.interests.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       const Text(
-                        'Interests',
+                        'Minat',
                         style: TextStyle(
                           color: AppColors.darkText,
                           fontSize: 15,
@@ -527,10 +548,41 @@ class _SwipeProfileCard extends StatelessWidget {
                             .toList(),
                       ),
                     ],
+                    if (attributeBadges.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Info dasar',
+                        style: TextStyle(
+                          color: AppColors.darkText,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: attributeBadges
+                            .map(
+                              (String item) => Chip(
+                                label: Text(
+                                  item,
+                                  style: const TextStyle(
+                                    color: AppColors.darkText,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                backgroundColor: Colors.grey.shade100,
+                                side: BorderSide.none,
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
                     if (user.prompts.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       const Text(
-                        'Prompts',
+                        'Prompt profil',
                         style: TextStyle(
                           color: AppColors.darkText,
                           fontSize: 15,
@@ -563,17 +615,12 @@ class _PromptTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<MapEntry<String, String>> entries = promptMap.entries.toList();
-    if (entries.isEmpty) {
+    final question = promptMap['question']?.trim() ?? '';
+    final answer = promptMap['answer']?.trim() ?? '';
+
+    if (question.isEmpty && answer.isEmpty) {
       return const SizedBox.shrink();
     }
-
-    final String heading = entries.first.value.isNotEmpty && entries.length > 1
-        ? entries.first.value
-        : entries.first.key;
-    final String body = entries.length > 1
-        ? entries[1].value
-        : entries.first.value;
 
     return Container(
       width: double.infinity,
@@ -587,23 +634,27 @@ class _PromptTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            heading,
-            style: const TextStyle(
-              color: AppColors.mutedText,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+          if (question.isNotEmpty)
+            Text(
+              question,
+              style: const TextStyle(
+                color: AppColors.primaryPink,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            body,
-            style: const TextStyle(
-              color: AppColors.darkText,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+          if (question.isNotEmpty && answer.isNotEmpty)
+            const SizedBox(height: 4),
+          if (answer.isNotEmpty)
+            Text(
+              answer,
+              style: const TextStyle(
+                color: AppColors.darkText,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
             ),
-          ),
         ],
       ),
     );

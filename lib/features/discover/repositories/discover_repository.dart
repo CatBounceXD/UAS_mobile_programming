@@ -26,7 +26,11 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
     }
 
     if (value is String && value.trim().isNotEmpty) {
-      return [value.trim()];
+      return value
+          .split(',')
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
     }
 
     return [];
@@ -62,7 +66,6 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
     Set<String> excludedUserIds = const {},
   }) async {
     final currentInterests = _toStringList(currentUser.interests);
-
     final currentGoals = _toStringList(currentUser.datingGoals);
 
     final normalizedCurrentInterests = currentInterests
@@ -72,6 +75,8 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
     final normalizedCurrentGoals = currentGoals
         .map((item) => item.trim().toLowerCase())
         .toSet();
+
+    final preferredGender = currentUser.interestedIn;
 
     final snapshot = await _firestore
         .collection('users')
@@ -89,6 +94,11 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
 
       final name = data['name']?.toString().trim() ?? '';
       if (name.isEmpty) continue;
+
+      if (preferredGender != 'Everyone' && preferredGender.isNotEmpty) {
+        final candidateGender = data['gender']?.toString() ?? '';
+        if (candidateGender != preferredGender) continue;
+      }
 
       final interests = _toStringList(data['interests']);
       final goals = _toStringList(data['datingGoals']);
@@ -117,10 +127,8 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
         isLiked: false,
       );
 
-      // 1. Recommended for you
       results.add(baseProfile);
 
-      // 2. Similar interests
       if (sharedInterests.isNotEmpty) {
         results.add(
           baseProfile.copyWith(
@@ -130,7 +138,6 @@ class FirestoreDiscoverRepository implements DiscoverRepository {
         );
       }
 
-      // 3. Same dating goals
       if (sharedGoals.isNotEmpty) {
         results.add(
           baseProfile.copyWith(
