@@ -18,9 +18,7 @@ class DiscoverUserModel {
     required this.id,
     required this.name,
     required this.age,
-    this.photoUrl,
-    required this.badges,
-    required this.category,
+    required this.badges, required this.category, this.photoUrl,
     this.isVerified = false,
     this.isLiked = false,
   });
