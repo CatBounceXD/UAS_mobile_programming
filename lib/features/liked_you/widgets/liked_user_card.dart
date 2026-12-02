@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../data/dummy_liked_users.dart';
+// Sesuaikan path import di bawah ini dengan lokasi file proyek tim:
+// import '../../../core/theme/app_colors.dart';
+// import '../../../core/widgets/profile_photo_widget.dart';
 import '../models/liked_user_model.dart';
 
 class LikedUserCard extends StatelessWidget {
@@ -23,7 +25,7 @@ class LikedUserCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
           border: isHighlightMode
-              ? Border.all(color: kBumbleYellow, width: 2.5)
+              ? Border.all(color: AppColors.primaryPink, width: 2.5)
               : null,
         ),
         child: ClipRRect(
@@ -31,17 +33,26 @@ class LikedUserCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              
-              _CardBackground(user: user),
+              // Foto profil dari widget bersama tim
+              Container(
+                color: AppColors.softPink,
+                child: ProfilePhotoWidget(
+                  photoUrl: user.photoUrl,
+                  name: user.name,
+                ),
+              ),
 
+              // Gradient gelap di bawah agar teks nama dan jarak mudah dibaca
               const _BottomGradient(),
 
+              // Badge waktu like di pojok kiri atas
               Positioned(
                 top: 10,
                 left: 10,
                 child: _TimeBadge(label: user.likedAgo),
               ),
 
+              // Indikator saat mode lihat aktif
               if (isHighlightMode)
                 Positioned(
                   top: 10,
@@ -52,13 +63,17 @@ class LikedUserCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black87,
+                      color: Colors.black54,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.visibility, color: kBumbleYellow, size: 12),
+                        Icon(
+                          Icons.visibility,
+                          color: AppColors.primaryPink,
+                          size: 12,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'Lihat',
@@ -73,6 +88,7 @@ class LikedUserCard extends StatelessWidget {
                   ),
                 ),
 
+              // Informasi singkat di bagian bawah kartu
               Positioned(
                 left: 12,
                 right: 12,
@@ -80,45 +96,6 @@ class LikedUserCard extends StatelessWidget {
                 child: _UserCardInfo(user: user),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CardBackground extends StatelessWidget {
-  final LikedUserModel user;
-
-  const _CardBackground({required this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    if (user.photoUrl.trim().isNotEmpty) {
-      return Image.network(
-        user.photoUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _initialPlaceholder(),
-      );
-    }
-    return _initialPlaceholder();
-  }
-
-  Widget _initialPlaceholder() {
-    final initial = user.name.isNotEmpty ? user.name[0].toUpperCase() : '?';
-    return Container(
-      color: const Color(0xFFF3EFE6),
-      child: Center(
-        child: CircleAvatar(
-          radius: 34,
-          backgroundColor: kBumbleYellow.withValues(alpha: 0.35),
-          child: Text(
-            initial,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-              color: kDarkText,
-            ),
           ),
         ),
       ),
@@ -137,9 +114,9 @@ class _BottomGradient extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withValues(alpha: 0.08),
+            Colors.black.withValues(alpha: 0.05),
             Colors.transparent,
-            Colors.black.withValues(alpha: 0.80),
+            Colors.black.withValues(alpha: 0.72),
           ],
         ),
       ),
@@ -157,7 +134,7 @@ class _TimeBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: kBumbleYellow,
+        color: AppColors.primaryPink,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
@@ -165,7 +142,7 @@ class _TimeBadge extends StatelessWidget {
         style: const TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: kDarkText,
+          color: Colors.white,
         ),
       ),
     );
@@ -199,7 +176,11 @@ class _UserCardInfo extends StatelessWidget {
             ),
             if (user.isVerified) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.verified, color: kBumbleYellow, size: 16),
+              const Icon(
+                Icons.verified,
+                color: AppColors.primaryPink,
+                size: 16,
+              ),
             ],
           ],
         ),

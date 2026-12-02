@@ -25,7 +25,7 @@ class MatchDialog extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
-                color: kBumbleYellow.withValues(alpha: 0.25),
+                color: kAccentPink.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: const Text(
@@ -33,14 +33,14 @@ class MatchDialog extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.1,
-                  color: kDarkText,
+                  color: kAccentPink,
                 ),
               ),
             ),
             const SizedBox(height: 16),
             CircleAvatar(
               radius: 48,
-              backgroundColor: kBumbleYellow.withValues(alpha: 0.3),
+              backgroundColor: kSoftPinkAvatar,
               backgroundImage: hasPhoto
                   ? NetworkImage(matchedUser.photoUrl)
                   : null,
@@ -51,7 +51,7 @@ class MatchDialog extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
-                        color: kDarkText,
+                        color: Colors.black87,
                       ),
                     ),
             ),
@@ -72,8 +72,8 @@ class MatchDialog extends StatelessWidget {
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: kBumbleYellow,
-                  foregroundColor: kDarkText,
+                  backgroundColor: kAccentPink,
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),

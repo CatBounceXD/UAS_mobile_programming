@@ -1,69 +1,76 @@
-import 'package:flutter/material.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/liked_user_model.dart';
 
-const Color kBumbleYellow = Color.fromARGB(255, 236, 141, 225);
-const Color kDarkText = Color(0xFF1E1E1E);
+enum LikedFilterCategory {
+  reallyIntoYou('Really into you'),
+  notes('Notes'),
+  all('All'),
+  nearby('Nearby'),
+  recentlyActive('Recently active');
 
-final List<LikedUserModel> dummyLikedUsers = [
-  const LikedUserModel(
-    id: 'usr_01',
-    name: 'Laudy',
-    age: 22,
-    occupation: 'Graphic Designer',
-    bio: 'Suka kopi susu, thrift shopping, dan nonton film indie di akhir pekan.',
-    likedAgo: 'Baru saja',
-    distanceKm: 3,
-    isVerified: true,
-  ),
-  const LikedUserModel(
-    id: 'usr_02',
-    name: 'Apip',
-    age: 24,
-    occupation: 'Product Analyst',
-    bio: 'Lari pagi setiap Sabtu, hobi masak pasta, dan cari teman ngobrol seru.',
-    likedAgo: '1j lalu',
-    distanceKm: 5,
-    isVerified: true,
-  ),
-  const LikedUserModel(
-    id: 'usr_03',
-    name: 'Sekar',
-    age: 21,
-    occupation: 'Architecture Student',
-    bio: 'Pecinta pameran seni, matcha latte, dan foto analog.',
-    likedAgo: '2j lalu',
-    distanceKm: 8,
-    isVerified: false,
-  ),
-  const LikedUserModel(
-    id: 'usr_04',
-    name: 'Steven',
-    age: 23,
-    occupation: 'Frontend Developer',
-    bio: 'Ngoding santai malam hari, suka kuliner kaki lima, dan jalan-jalan.',
-    likedAgo: '4j lalu',
-    distanceKm: 4,
-    isVerified: true,
-  ),
-  const LikedUserModel(
-    id: 'usr_05',
-    name: 'Syafiqa',
-    age: 22,
-    occupation: 'Content Creator',
-    bio: 'Selalu siap untuk brunch dadakan dan playlist akustik.',
-    likedAgo: 'Kemarin',
-    distanceKm: 12,
-    isVerified: true,
-  ),
-  const LikedUserModel(
-    id: 'usr_06',
-    name: 'Bariq',
-    age: 25,
-    occupation: 'Photographer',
-    bio: 'Berburu golden hour dan spot makan enak di sekitar kota.',
-    likedAgo: 'Kemarin',
-    distanceKm: 2,
-    isVerified: false,
-  ),
-];
+  final String label;
+  const LikedFilterCategory(this.label);
+}
+
+class LikedYouRepository {
+  final FirebaseFirestore _firestore;
+
+  LikedYouRepository({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  /// Mengambil daftar UID yang sudah pernah di-swipe oleh user aktif
+  Future<Set<String>> getSwipedUserIds(String currentUid) async {
+    final snapshot = await _firestore
+        .collection('swipes')
+        .where('fromUid', isEqualTo: currentUid)
+        .get();
+
+    final swipedIds = <String>{};
+    for (final doc in snapshot.docs) {
+      final toUid = doc.data()['toUid']?.toString();
+      if (toUid != null && toUid.isNotEmpty) {
+        swipedIds.add(toUid);
+      }
+    }
+    return swipedIds;
+  }
+
+  /// Mengambil daftar user yang me-like currentUid dan belum di-swipe balik
+  Future<List<LikedUserModel>> fetchIncomingLikes(String currentUid) async {
+    final incomingSnapshot = await _firestore
+        .collection('swipes')
+        .where('toUid', isEqualTo: currentUid)
+        .where('action', isEqualTo: 'like')
+        .get();
+
+    if (incomingSnapshot.docs.isEmpty) return [];
+
+    final alreadySwipedIds = await getSwipedUserIds(currentUid);
+    final List<LikedUserModel> results = [];
+
+    for (final swipeDoc in incomingSnapshot.docs) {
+      final swipeData = swipeDoc.data();
+      final fromUid = swipeData['fromUid']?.toString() ?? '';
+
+      // Lewati jika kosong atau sudah di-swipe balik oleh currentUid
+      if (fromUid.isEmpty || alreadySwipedIds.contains(fromUid)) {
+        continue;
+      }
+
+      final userDoc = await _firestore.collection('users').doc(fromUid).get();
+      if (!userDoc.exists || userDoc.data() == null) {
+        continue;
+      }
+
+      results.add(
+        LikedUserModel.fromFirestore(
+          senderUid: fromUid,
+          swipeData: swipeData,
+          userData: userDoc.data()!,
+        ),
+      );
+    }
+
+    return results;
+  }
+}
