@@ -1,5 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
+import '../../chat/views/chat_room_screen.dart';
 import '../data/dummy_liked_users.dart';
 import '../models/liked_user_model.dart';
 
@@ -7,6 +10,52 @@ class MatchDialog extends StatelessWidget {
   final LikedUserModel matchedUser;
 
   const MatchDialog({required this.matchedUser, super.key});
+
+  Future<void> _openChatRoom(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? 'guest_user';
+    final partnerId = matchedUser.id;
+
+    final sortedIds = [currentUid, partnerId]..sort();
+    final matchId = '${sortedIds[0]}_${sortedIds[1]}';
+
+    final firestore = FirebaseFirestore.instance;
+    final matchRef = firestore.collection('matches').doc(matchId);
+    final matchSnap = await matchRef.get();
+
+    final photosList = matchedUser.photoUrl.trim().isNotEmpty
+        ? [matchedUser.photoUrl.trim()]
+        : <String>[];
+
+    if (!matchSnap.exists) {
+      await firestore.collection('users').doc(partnerId).set({
+        'name': matchedUser.name,
+        'photos': photosList,
+        'photoUrl': matchedUser.photoUrl,
+        'isVerified': matchedUser.isVerified,
+      }, SetOptions(merge: true));
+
+      await matchRef.set({
+        'users': [currentUid, partnerId],
+        'lastMessage': '',
+        'lastMessageAt': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          matchId: matchId,
+          partnerId: partnerId,
+          partnerName: matchedUser.name,
+          partnerPhotos: photosList,
+          isPartnerVerified: matchedUser.isVerified,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +128,7 @@ class MatchDialog extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => _openChatRoom(context),
                 child: const Text(
                   'Mulai Chat',
                   style: TextStyle(fontWeight: FontWeight.bold),
