@@ -8,6 +8,7 @@ import 'package:uas/core/theme/app_theme.dart';
 import 'package:uas/core/widgets/profile_photo_widget.dart';
 import 'package:uas/features/auth/providers/auth_provider.dart';
 import 'package:uas/features/chat/views/chat_list_screen.dart';
+import 'package:uas/features/chat/views/chat_room_screen.dart';
 import 'package:uas/features/discover/views/discover_screen.dart';
 import 'package:uas/features/liked_you/views/liked_you_screen.dart';
 import 'package:uas/features/profile/data/models/user_models.dart';
@@ -27,17 +28,22 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
   StreamSubscription<UserModel>? _matchSubscription;
   bool _hasTriggeredAutoSeed = false;
 
-  final List<Widget> _screens = const [
-    ProfileScreen(),
-    DiscoverScreen(),
-    HomeSwipeScreen(),
-    LikedYouScreen(),
-    ChatScreen(),
-  ];
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    _screens = [
+      const ProfileScreen(),
+      const DiscoverScreen(),
+      const HomeSwipeScreen(),
+      const LikedYouScreen(),
+      ChatScreen(
+        onNavigateToPeople: () => setState(() => _currentIndex = 2),
+        onNavigateToLikedYou: () => setState(() => _currentIndex = 3),
+      ),
+    ];
+
     _matchSubscription = ref
         .read(matchServiceProvider)
         .onMatchStream
@@ -56,6 +62,8 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
 
   void _showMatchPopup(UserModel matchedUser) {
     if (!mounted) return;
+    final currentUid = ref.read(authStateProvider).value?.uid ?? '';
+
     showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -78,7 +86,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Text(
-                    "IT'S A MATCH!",
+                    'KAMU MATCH!',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.1,
@@ -94,7 +102,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Kamu dan ${matchedUser.name}, ${matchedUser.age} saling match!',
+                  'Kamu dan ${matchedUser.name}, ${matchedUser.age} saling menyukai!',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 18,
@@ -103,7 +111,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Kirim pesan pertamamu sekarang di tab Matches.',
+                  'Kirim sapaan pertamamu sekarang juga.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppColors.mutedText,
@@ -113,11 +121,31 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
+                  height: 48,
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.of(dialogContext).pop();
                       setState(() => _currentIndex = 4);
+                      if (currentUid.isNotEmpty) {
+                        final matchId = ref
+                            .read(matchServiceProvider)
+                            .buildMatchId(currentUid, matchedUser.uid);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ChatRoomScreen(
+                              matchId: matchId,
+                              partnerId: matchedUser.uid,
+                              partnerName: matchedUser.name,
+                              partnerPhotos: matchedUser.photos,
+                              isPartnerVerified: matchedUser.isVerified,
+                            ),
+                          ),
+                        );
+                      }
                     },
+                    style: ElevatedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                    ),
                     child: const Text(
                       'Mulai Chat',
                       style: TextStyle(fontWeight: FontWeight.bold),
@@ -154,23 +182,23 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.person),
-            label: 'Profile',
+            label: 'Profil',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.compass_calibration),
-            label: 'Discover',
+            label: 'Jelajah',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.local_fire_department),
-            label: 'People',
+            label: 'Swipe',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.favorite),
-            label: 'Liked You',
+            label: 'Suka Kamu',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.chat_bubble),
-            label: 'Matches',
+            label: 'Obrolan',
           ),
         ],
       ),

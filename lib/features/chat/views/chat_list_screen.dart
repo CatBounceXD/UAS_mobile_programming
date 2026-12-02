@@ -1,11 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/profile_photo_widget.dart';
-import '../../liked_you/views/liked_you_screen.dart';
-import '../models/match_model.dart';
-import '../repositories/chat_repository.dart';
-import 'chat_room_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uas/core/theme/app_theme.dart';
+import 'package:uas/core/widgets/profile_photo_widget.dart';
+import 'package:uas/features/chat/models/match_model.dart';
+import 'package:uas/features/chat/repositories/chat_repository.dart';
+import 'package:uas/features/chat/views/chat_room_screen.dart';
+import 'package:uas/features/liked_you/views/liked_you_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   final VoidCallback? onNavigateToLikedYou;
@@ -25,18 +25,18 @@ class _ChatScreenState extends State<ChatScreen> {
   final ChatRepository _chatRepository = ChatRepository();
   final String _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
-  final List<String> _filters = ['All', 'Active', 'New', 'Rematch'];
-  String _selectedFilter = 'All';
+  final List<String> _filters = ['Semua', 'Aktif', 'Baru', 'Match Ulang'];
+  String _selectedFilter = 'Semua';
 
   List<MatchModel> _applyFilter(List<MatchModel> matches) {
     switch (_selectedFilter) {
-      case 'Active':
+      case 'Aktif':
         return matches.where((m) => m.lastMessage.isNotEmpty).toList();
-      case 'New':
+      case 'Baru':
         return matches.where((m) => m.lastMessage.isEmpty).toList();
-      case 'Rematch':
+      case 'Match Ulang':
         return [];
-      case 'All':
+      case 'Semua':
       default:
         return matches;
     }
@@ -62,7 +62,7 @@ class _ChatScreenState extends State<ChatScreen> {
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 18, 20, 12),
               child: Text(
-                'Messages',
+                'Obrolan',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
@@ -77,7 +77,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 scrollDirection: Axis.horizontal,
                 itemCount: _filters.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   final filter = _filters[index];
                   final isSelected = _selectedFilter == filter;
@@ -131,7 +131,7 @@ class _ChatScreenState extends State<ChatScreen> {
             const SizedBox(height: 16),
             Expanded(
               child: _currentUid.isEmpty
-                  ? const Center(child: Text('Silakan login terlebih dahulu.'))
+                  ? const Center(child: Text('Silakan masuk terlebih dahulu.'))
                   : StreamBuilder<List<MatchModel>>(
                       stream: _chatRepository.getMatchesStream(_currentUid),
                       builder: (context, snapshot) {
@@ -149,7 +149,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             child: Padding(
                               padding: const EdgeInsets.all(24),
                               child: Text(
-                                'Gagal memuat match:\n${snapshot.error}',
+                                'Gagal memuat daftar match:\n${snapshot.error}',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.redAccent),
                               ),
@@ -160,7 +160,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         final allMatches = snapshot.data ?? [];
                         final filteredMatches = _applyFilter(allMatches);
 
-                        if (_selectedFilter == 'Rematch' &&
+                        if (_selectedFilter == 'Match Ulang' &&
                             filteredMatches.isEmpty) {
                           return _buildEmptyRematchState();
                         }
@@ -174,7 +174,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               _buildEmptyMatchesState()
                             else
                               ...filteredMatches.map(
-                                (match) => _buildMatchTile(match),
+                                _buildMatchTile,
                               ),
                           ],
                         );
@@ -196,7 +196,7 @@ class _ChatScreenState extends State<ChatScreen> {
         } else {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const LikedYouScreen()),
+            MaterialPageRoute<void>(builder: (_) => const LikedYouScreen()),
           );
         }
       },
@@ -235,7 +235,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Ready for a new conversation?',
+                    'Siap untuk obrolan baru?',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -244,7 +244,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    "See who's liked you",
+                    'Lihat siapa saja yang menyukaimu',
                     style: TextStyle(
                       fontSize: 13,
                       color: Color(0xFF6E6E6E),
@@ -272,7 +272,7 @@ class _ChatScreenState extends State<ChatScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
+          MaterialPageRoute<void>(
             builder: (_) => ChatRoomScreen(
               matchId: match.matchId,
               partnerId: match.partnerId,
@@ -330,8 +330,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight:
-                          hasLastMessage ? FontWeight.w400 : FontWeight.w600,
+                      fontWeight: hasLastMessage
+                          ? FontWeight.w400
+                          : FontWeight.w600,
                       color: hasLastMessage
                           ? const Color(0xFF6E6E6E)
                           : AppColors.primaryPink,
@@ -363,7 +364,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Text(
-                      'New',
+                      'Baru',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -408,7 +409,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Mulai swipe di People atau balas like di Liked You\nuntuk memulai obrolan baru!',
+            'Mulai swipe di tab Swipe atau balas suka di Suka Kamu\nuntuk memulai obrolan baru!',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13.5,
@@ -426,7 +427,7 @@ class _ChatScreenState extends State<ChatScreen> {
               shape: const StadiumBorder(),
             ),
             child: const Text(
-              'Meet new people',
+              'Cari teman baru',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
@@ -443,7 +444,7 @@ class _ChatScreenState extends State<ChatScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Text(
-              'You have no expired chats',
+              'Belum ada obrolan kedaluwarsa',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -452,7 +453,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              "Now's your chance to message people waiting for you to reply.",
+              'Sekarang waktunya menyapa orang-orang yang menunggumu membalas pesan.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
@@ -466,12 +467,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 backgroundColor: AppColors.primaryPink,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 14,
+                ),
                 shape: const StadiumBorder(),
               ),
               child: const Text(
-                'Meet new people',
+                'Cari teman baru',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
