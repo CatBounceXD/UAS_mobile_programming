@@ -1,107 +1,146 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:uas/features/profile/data/models/user_models.dart';
+
 import '../models/discover_user_model.dart';
 
 abstract class DiscoverRepository {
-  Future<List<DiscoverUserModel>> fetchDiscoverProfiles();
-  Future<void> toggleLikeProfile(String profileId, bool isLiked);
+  Future<List<DiscoverUserModel>> fetchDiscoverProfiles({
+    required UserModel currentUser,
+    Set<String> excludedUserIds = const {},
+  });
 }
 
-class DummyDiscoverRepository implements DiscoverRepository {
-  final List<DiscoverUserModel> _profiles = [
-    // Recommended for you (multiple options for horizontal slide)
-    const DiscoverUserModel(
-      id: '1',
-      name: 'Nadia',
-      age: 22,
-      photoUrl: null,
-      badges: ['Coffee', 'Casual chats'],
-      category: DiscoverCategory.recommended,
-      isVerified: true,
-    ),
-    const DiscoverUserModel(
-      id: '2',
-      name: 'Raka',
-      age: 24,
-      photoUrl: null,
-      badges: ['Morning run', 'Movies'],
-      category: DiscoverCategory.recommended,
-    ),
-    const DiscoverUserModel(
-      id: '3',
-      name: 'Clara',
-      age: 23,
-      photoUrl: null,
-      badges: ['Bookstore', 'Art'],
-      category: DiscoverCategory.recommended,
-      isVerified: true,
-    ),
+class FirestoreDiscoverRepository implements DiscoverRepository {
+  final FirebaseFirestore _firestore;
 
-    // Similar interests
-    const DiscoverUserModel(
-      id: '4',
-      name: 'Salsa',
-      age: 21,
-      photoUrl: null,
-      badges: ['Foodie'],
-      category: DiscoverCategory.similarInterests,
-      isVerified: true,
-    ),
-    const DiscoverUserModel(
-      id: '5',
-      name: 'Dimas',
-      age: 23,
-      photoUrl: null,
-      badges: ['Indie music'],
-      category: DiscoverCategory.similarInterests,
-    ),
-    const DiscoverUserModel(
-      id: '6',
-      name: 'Tara',
-      age: 22,
-      photoUrl: null,
-      badges: ['Photography'],
-      category: DiscoverCategory.similarInterests,
-    ),
+  FirestoreDiscoverRepository({
+    FirebaseFirestore? firestore,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance;
 
-    // Same dating goals
-    const DiscoverUserModel(
-      id: '7',
-      name: 'Keisha',
-      age: 22,
-      photoUrl: null,
-      badges: ['New friends'],
-      category: DiscoverCategory.sameGoals,
-      isVerified: true,
-    ),
-    const DiscoverUserModel(
-      id: '8',
-      name: 'Leo',
-      age: 25,
-      photoUrl: null,
-      badges: ['Long-term'],
-      category: DiscoverCategory.sameGoals,
-    ),
-    const DiscoverUserModel(
-      id: '9',
-      name: 'Maya',
-      age: 21,
-      photoUrl: null,
-      badges: ['Casual dates'],
-      category: DiscoverCategory.sameGoals,
-    ),
-  ];
+  List<String> _toStringList(dynamic value) {
+    if (value is List) {
+      return value
+          .map((item) => item.toString().trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
+    }
 
-  @override
-  Future<List<DiscoverUserModel>> fetchDiscoverProfiles() async {
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    return List<DiscoverUserModel>.from(_profiles);
+    if (value is String && value.trim().isNotEmpty) {
+      return [value.trim()];
+    }
+
+    return [];
+  }
+
+  int _calculateAge(dynamic dob) {
+    DateTime? birthDate;
+
+    if (dob is Timestamp) {
+      birthDate = dob.toDate();
+    } else if (dob is DateTime) {
+      birthDate = dob;
+    } else if (dob is String) {
+      birthDate = DateTime.tryParse(dob);
+    }
+
+    if (birthDate == null) return 0;
+
+    final today = DateTime.now();
+    var age = today.year - birthDate.year;
+
+    if (today.month < birthDate.month ||
+        (today.month == birthDate.month && today.day < birthDate.day)) {
+      age--;
+    }
+
+    return age;
   }
 
   @override
-  Future<void> toggleLikeProfile(String profileId, bool isLiked) async {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    final index = _profiles.indexWhere((item) => item.id == profileId);
-    if (index != -1) {
-      _profiles[index] = _profiles[index].copyWith(isLiked: isLiked);
+  Future<List<DiscoverUserModel>> fetchDiscoverProfiles({
+    required UserModel currentUser,
+    Set<String> excludedUserIds = const {},
+  }) async {
+    final currentInterests = _toStringList(currentUser.interests);
+
+    final currentGoals = _toStringList(currentUser.datingGoals);
+
+    final normalizedCurrentInterests = currentInterests
+        .map((item) => item.trim().toLowerCase())
+        .toSet();
+
+    final normalizedCurrentGoals = currentGoals
+        .map((item) => item.trim().toLowerCase())
+        .toSet();
+
+    final snapshot = await _firestore
+        .collection('users')
+        .where('onboardingCompleted', isEqualTo: true)
+        .get();
+
+    final results = <DiscoverUserModel>[];
+
+    for (final doc in snapshot.docs) {
+      if (doc.id == currentUser.uid || excludedUserIds.contains(doc.id)) {
+        continue;
+      }
+
+      final data = doc.data();
+
+      final name = data['name']?.toString().trim() ?? '';
+      if (name.isEmpty) continue;
+
+      final interests = _toStringList(data['interests']);
+      final goals = _toStringList(data['datingGoals']);
+      final photos = _toStringList(data['photos']);
+
+      final sharedInterests = interests.where((interest) {
+        return normalizedCurrentInterests.contains(
+          interest.trim().toLowerCase(),
+        );
+      }).toList();
+
+      final sharedGoals = goals.where((goal) {
+        return normalizedCurrentGoals.contains(
+          goal.trim().toLowerCase(),
+        );
+      }).toList();
+
+      final baseProfile = DiscoverUserModel(
+        id: doc.id,
+        name: name,
+        age: _calculateAge(data['dob']),
+        photos: photos,
+        badges: interests.take(2).toList(),
+        category: DiscoverCategory.recommended,
+        isVerified: data['isVerified'] == true,
+        isLiked: false,
+      );
+
+      // 1. Recommended for you
+      results.add(baseProfile);
+
+      // 2. Similar interests
+      if (sharedInterests.isNotEmpty) {
+        results.add(
+          baseProfile.copyWith(
+            category: DiscoverCategory.similarInterests,
+            badges: sharedInterests.take(2).toList(),
+          ),
+        );
+      }
+
+      // 3. Same dating goals
+      if (sharedGoals.isNotEmpty) {
+        results.add(
+          baseProfile.copyWith(
+            category: DiscoverCategory.sameGoals,
+            badges: sharedGoals.take(2).toList(),
+          ),
+        );
+      }
     }
+
+    return results;
   }
 }

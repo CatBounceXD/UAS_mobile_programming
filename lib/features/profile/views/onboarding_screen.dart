@@ -81,6 +81,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _goToNextStep() {
     if (_step < _totalSteps - 1) {
       setState(() => _step++);
+
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 260),
@@ -92,6 +93,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _goToPrevStep() {
     if (_step > 0) {
       setState(() => _step--);
+
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 260),
